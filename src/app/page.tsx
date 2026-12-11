@@ -47,6 +47,22 @@ const STATUS_KARYAWAN_LIST = [
   "Trainee / Magang",
 ];
 
+const AGAMA_LIST = [
+  "Islam",
+  "Kristen Protestan",
+  "Katolik",
+  "Hindu",
+  "Buddha",
+  "Konghucu",
+];
+
+const STATUS_PERNIKAHAN_LIST = [
+  "Belum Menikah",
+  "Menikah",
+  "Cerai Hidup",
+  "Cerai Mati",
+];
+
 export default function HotelHRApp() {
   const [user, setUser] = useState<any>(null);
   const [idInput, setIdInput] = useState("");
@@ -83,6 +99,9 @@ export default function HotelHRApp() {
     Sisa_DP: 0,
     Link_Foto: "",
     fotoBase64: "",
+    Agama: "Islam",
+    Status_Pernikahan: "Belum Menikah",
+    Jumlah_Anak: 0,
   });
 
   // Form Pengajuan Cuti (Staff)
@@ -218,7 +237,14 @@ export default function HotelHRApp() {
     const res = await callApi({
       action: "saveKaryawan",
       requester_id: user.ID_Karyawan,
-      data: { ...formKaryawan, isEdit: isEditMode },
+      data: {
+        ...formKaryawan,
+        Status_Karyawan: formKaryawan.Status_Karyawan || "PKWTT (Tetap)",
+        Agama: formKaryawan.Agama || "Islam",
+        Status_Pernikahan: formKaryawan.Status_Pernikahan || "Belum Menikah",
+        Jumlah_Anak: Number(formKaryawan.Jumlah_Anak || 0),
+        isEdit: isEditMode,
+      },
     });
     if (res.success) {
       alert(res.message);
@@ -288,7 +314,7 @@ export default function HotelHRApp() {
         Alasan: "",
       });
       await loadDashboard(user.ID_Karyawan, user.Role);
-      setActiveTab("status"); // Otomatis pindah ke tab Status setelah kirim pengajuan
+      setActiveTab("status");
     } else {
       alert(res.message);
     }
@@ -465,10 +491,8 @@ export default function HotelHRApp() {
       {/* ==================== TAMPILAN KHUSUS STAFF (ELEGANT & SIMPLE) ==================== */}
       {!isAdmin && (
         <main className="max-w-5xl mx-auto px-4 py-6 md:py-8 space-y-6">
-          {/* 1. KARTU PROFIL & RINGKASAN SALDO TERPADU */}
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
             <div className="p-6 md:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              {/* Identitas Staff */}
               <div className="flex items-center gap-4">
                 <img
                   src={
@@ -498,12 +522,11 @@ export default function HotelHRApp() {
                     {user.Jabatan} • <span className="font-medium text-slate-700">{user.Departemen}</span>
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    Ukuran Seragam: <strong className="text-slate-600">{user.Ukuran_Seragam || "-"}</strong>
+                    Seragam: <strong className="text-slate-600">{user.Ukuran_Seragam || "-"}</strong> • Agama: <strong className="text-slate-600">{user.Agama || "-"}</strong> • Status: <strong className="text-slate-600">{user.Status_Pernikahan || "-"}</strong> ({user.Jumlah_Anak || 0} Anak)
                   </p>
                 </div>
               </div>
 
-              {/* Kartu Saldo Minimalis & Elegan */}
               <div className="grid grid-cols-2 gap-3.5 sm:min-w-[340px]">
                 <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-4 flex flex-col justify-between">
                   <div className="flex items-center justify-between text-emerald-700">
@@ -547,7 +570,6 @@ export default function HotelHRApp() {
               </div>
             </div>
 
-            {/* Banner Info Masa Berlaku DP (Hanya muncul jika staff punya saldo DP aktif) */}
             {dpDetails.length > 0 && (
               <div className="bg-amber-50/90 border-t border-amber-200/70 px-6 py-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
@@ -569,7 +591,6 @@ export default function HotelHRApp() {
             )}
           </div>
 
-          {/* 2. MENU TAB NAVIGASI STAFF YANG BERSIH */}
           <div className="bg-slate-200/70 p-1.5 rounded-2xl grid grid-cols-3 gap-1.5 max-w-xl mx-auto">
             <button
               onClick={() => setActiveTab("ajukan")}
@@ -613,7 +634,6 @@ export default function HotelHRApp() {
             </button>
           </div>
 
-          {/* 3. KONTEN TAB STAFF */}
           {activeTab === "ajukan" && (
             <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 md:p-8 max-w-2xl mx-auto">
               <div className="mb-6">
@@ -994,6 +1014,9 @@ export default function HotelHRApp() {
                         Sisa_DP: 0,
                         Link_Foto: "",
                         fotoBase64: "",
+                        Agama: "Islam",
+                        Status_Pernikahan: "Belum Menikah",
+                        Jumlah_Anak: 0,
                       });
                       setShowKaryawanModal(true);
                     }}
@@ -1011,7 +1034,7 @@ export default function HotelHRApp() {
                     <tr className="bg-slate-100 text-slate-600 text-xs uppercase">
                       <th className="p-3.5">Karyawan</th>
                       <th className="p-3.5">Departemen & Jabatan</th>
-                      <th className="p-3.5">Info Hotel</th>
+                      <th className="p-3.5">Info Personal & Hotel</th>
                       <th className="p-3.5 text-center">Cuti Tahunan</th>
                       <th className="p-3.5 text-center">Day Off (DP)</th>
                       <th className="p-3.5 text-right">Aksi HR</th>
@@ -1057,15 +1080,23 @@ export default function HotelHRApp() {
                           <span className="font-semibold text-slate-700 block">
                             {emp.Departemen}
                           </span>
-                          <span className="text-xs text-slate-500">
-                            {emp.Jabatan} ({emp.Status_Karyawan})
+                          <span className="text-xs text-slate-500 block">
+                            {emp.Jabatan}
+                          </span>
+                          <span className="text-[11px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded inline-block mt-0.5">
+                            {emp.Status_Karyawan || "Belum diatur"}
                           </span>
                         </td>
-                        <td className="p-3.5 text-xs text-slate-600">
+                        <td className="p-3.5 text-xs text-slate-600 space-y-0.5">
                           <p>
-                            Seragam: <strong>{emp.Ukuran_Seragam}</strong>
+                            Agama: <strong>{emp.Agama || "-"}</strong> |{" "}
+                            <strong>{emp.Status_Pernikahan || "-"}</strong> (
+                            {emp.Jumlah_Anak || 0} Anak)
                           </p>
-                          <p>Darurat: {emp.No_HP_Darurat}</p>
+                          <p>
+                            Seragam: <strong>{emp.Ukuran_Seragam || "-"}</strong> • Darurat:{" "}
+                            {emp.No_HP_Darurat || "-"}
+                          </p>
                           {emp.Sertifikat_Khusus && emp.Sertifikat_Khusus !== "-" && (
                             <p className="text-amber-700 font-medium">
                               Sertifikat: {emp.Sertifikat_Khusus}
@@ -1102,7 +1133,15 @@ export default function HotelHRApp() {
                           <button
                             onClick={() => {
                               setIsEditMode(true);
-                              setFormKaryawan({ ...emp, fotoBase64: "" });
+                              setFormKaryawan({
+                                ...emp,
+                                Status_Karyawan: emp.Status_Karyawan || "PKWTT (Tetap)",
+                                Agama: emp.Agama || "Islam",
+                                Status_Pernikahan:
+                                  emp.Status_Pernikahan || "Belum Menikah",
+                                Jumlah_Anak: Number(emp.Jumlah_Anak || 0),
+                                fotoBase64: "",
+                              });
                               setShowKaryawanModal(true);
                             }}
                             className="p-1.5 text-slate-600 hover:bg-slate-200 rounded-lg inline-flex"
@@ -1299,7 +1338,7 @@ export default function HotelHRApp() {
       {/* ==================== MODAL TAMBAH / EDIT KARYAWAN (KHUSUS ADMIN) ==================== */}
       {isAdmin && showKaryawanModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 my-8">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 my-8 max-h-[90vh] overflow-y-auto">
             <h3 className="font-bold text-lg text-slate-800">
               {isEditMode ? "Edit Data Karyawan" : "Tambah Karyawan Hotel Baru"}
             </h3>
@@ -1454,6 +1493,68 @@ export default function HotelHRApp() {
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              {/* BARIS BARU: AGAMA, STATUS PERNIKAHAN, JUMLAH ANAK */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Agama
+                  </label>
+                  <select
+                    value={formKaryawan.Agama}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, Agama: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white"
+                  >
+                    {AGAMA_LIST.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Status Pernikahan
+                  </label>
+                  <select
+                    value={formKaryawan.Status_Pernikahan}
+                    onChange={(e) =>
+                      setFormKaryawan({
+                        ...formKaryawan,
+                        Status_Pernikahan: e.target.value,
+                      })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white"
+                  >
+                    {STATUS_PERNIKAHAN_LIST.map((sp) => (
+                      <option key={sp} value={sp}>
+                        {sp}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Jumlah Anak
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={20}
+                    required
+                    value={formKaryawan.Jumlah_Anak}
+                    onChange={(e) =>
+                      setFormKaryawan({
+                        ...formKaryawan,
+                        Jumlah_Anak: Number(e.target.value),
+                      })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white font-semibold"
+                  />
                 </div>
               </div>
 
