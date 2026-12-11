@@ -19,9 +19,10 @@ import {
   Sparkles,
   RefreshCw,
   AlertTriangle,
-  Lock,
   ShieldCheck,
   CalendarPlus,
+  Send,
+  BadgeCheck,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_GSHEET_URL || "";
@@ -59,7 +60,7 @@ export default function HotelHRApp() {
   const [pengajuanList, setPengajuanList] = useState<any[]>([]);
   const [logList, setLogList] = useState<any[]>([]);
   const [dpDetails, setDpDetails] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState("staff_home");
+  const [activeTab, setActiveTab] = useState("ajukan");
   const [filterDept, setFilterDept] = useState("ALL");
 
   // Modal & Form States
@@ -123,7 +124,8 @@ export default function HotelHRApp() {
     if (formCuti.Tanggal_Mulai && formCuti.Tanggal_Selesai) {
       const start = new Date(formCuti.Tanggal_Mulai);
       const end = new Date(formCuti.Tanggal_Selesai);
-      const diff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)) + 1;
+      const diff =
+        Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)) + 1;
       if (diff > 0) {
         setFormCuti((prev) => ({ ...prev, Jumlah_Hari: diff }));
       }
@@ -143,7 +145,7 @@ export default function HotelHRApp() {
       if (res.success) {
         setUser(res.user);
         const roleIsAdmin = String(res.user.Role).toUpperCase() === "HR";
-        setActiveTab(roleIsAdmin ? "karyawan" : "staff_home");
+        setActiveTab(roleIsAdmin ? "karyawan" : "ajukan");
         await loadDashboard(res.user.ID_Karyawan, res.user.Role);
       } else {
         setErrorMsg(res.message || "Gagal login");
@@ -286,6 +288,7 @@ export default function HotelHRApp() {
         Alasan: "",
       });
       await loadDashboard(user.ID_Karyawan, user.Role);
+      setActiveTab("status"); // Otomatis pindah ke tab Status setelah kirim pengajuan
     } else {
       alert(res.message);
     }
@@ -371,7 +374,7 @@ export default function HotelHRApp() {
               <input
                 type="text"
                 required
-                placeholder="Contoh: HTL-001"
+                placeholder="Contoh: 00075 atau HTL-001"
                 value={idInput}
                 onChange={(e) => setIdInput(e.target.value)}
                 className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:outline-none uppercase"
@@ -410,37 +413,37 @@ export default function HotelHRApp() {
       : karyawanList.filter((k) => k.Departemen === filterDept);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50/80">
       {/* NAVBAR */}
-      <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-sm border-b border-slate-800">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="bg-amber-500 p-2 rounded-lg">
+            <div className="bg-amber-500 p-2 rounded-xl">
               <Building2 className="w-5 h-5 text-slate-900" />
             </div>
             <div>
-              <h1 className="font-bold text-sm md:text-base leading-tight">
+              <h1 className="font-bold text-sm md:text-base tracking-tight leading-tight">
                 HOTEL HRIS PORTAL
               </h1>
-              <span className="text-xs text-amber-400 font-medium flex items-center gap-1">
+              <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1">
                 {isAdmin ? (
                   <>
-                    <ShieldCheck className="w-3.5 h-3.5" /> Administrator HRD (Full Access)
+                    <ShieldCheck className="w-3.5 h-3.5 text-amber-400" /> Administrator HRD
                   </>
                 ) : (
                   <>
-                    <Lock className="w-3 h-3" /> Akun Staff ({user.Departemen}) — Menu Admin Terkunci
+                    <BadgeCheck className="w-3.5 h-3.5 text-emerald-400" /> Employee Self-Service
                   </>
                 )}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => loadDashboard(user.ID_Karyawan, user.Role)}
-              className="p-2 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800"
-              title="Refresh Data"
+              className="p-2 text-slate-300 hover:text-white rounded-xl hover:bg-slate-800 transition"
+              title="Segarkan Data"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
@@ -450,7 +453,7 @@ export default function HotelHRApp() {
                 setShowKaryawanModal(false);
                 setShowSaldoModal(false);
               }}
-              className="flex items-center gap-1.5 bg-red-600/90 hover:bg-red-600 px-3 py-1.5 rounded-lg text-xs font-medium"
+              className="flex items-center gap-1.5 bg-slate-800 hover:bg-red-600 text-slate-200 hover:text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition"
             >
               <LogOut className="w-3.5 h-3.5" />
               Keluar
@@ -459,782 +462,839 @@ export default function HotelHRApp() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
-        {/* ==================== MENU TERKUNCI UNTUK NON-ADMIN (STAFF) ==================== */}
-        {!isAdmin && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-            <button
-              onClick={() => setActiveTab("staff_home")}
-              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-white flex items-center gap-2"
-            >
-              <CalendarDays className="w-4 h-4" />
-              Portal Cuti & Saldo Saya
-            </button>
-
-            <button
-              type="button"
-              disabled
-              title="Terkunci: Hanya untuk akun Admin / HR"
-              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-200/70 text-slate-400 border border-slate-200 flex items-center gap-2 cursor-not-allowed select-none"
-            >
-              <Lock className="w-3.5 h-3.5 text-slate-400" />
-              Database & Tambah Karyawan
-            </button>
-
-            <button
-              type="button"
-              disabled
-              title="Terkunci: Hanya untuk akun Admin / HR"
-              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-200/70 text-slate-400 border border-slate-200 flex items-center gap-2 cursor-not-allowed select-none"
-            >
-              <Lock className="w-3.5 h-3.5 text-slate-400" />
-              Approval HR
-            </button>
-          </div>
-        )}
-
-        {/* ==================== TAMPILAN KHUSUS STAFF ==================== */}
-        {!isAdmin && (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4">
+      {/* ==================== TAMPILAN KHUSUS STAFF (ELEGANT & SIMPLE) ==================== */}
+      {!isAdmin && (
+        <main className="max-w-5xl mx-auto px-4 py-6 md:py-8 space-y-6">
+          {/* 1. KARTU PROFIL & RINGKASAN SALDO TERPADU */}
+          <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div className="p-6 md:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              {/* Identitas Staff */}
+              <div className="flex items-center gap-4">
                 <img
                   src={
                     user.Link_Foto ||
                     `https://ui-avatars.com/api/?name=${encodeURIComponent(
                       user.Nama_Lengkap
-                    )}&background=d97706&color=fff`
+                    )}&background=0f172a&color=fff`
                   }
                   alt={user.Nama_Lengkap}
-                  className="w-16 h-16 rounded-full object-cover border-2 border-amber-500"
+                  className="w-16 h-16 md:w-20 md:h-20 rounded-2xl object-cover border-2 border-amber-500/80 shadow-sm shrink-0"
                 />
-                <div>
-                  <span className="text-xs font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
-                    {user.ID_Karyawan}
-                  </span>
-                  <h2 className="font-bold text-slate-800 text-lg mt-0.5">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold tracking-wider uppercase text-amber-700 bg-amber-100/80 px-2.5 py-0.5 rounded-md">
+                      ID: {user.ID_Karyawan}
+                    </span>
+                    {user.Status_Karyawan && (
+                      <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-md">
+                        {user.Status_Karyawan}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                     {user.Nama_Lengkap}
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    {user.Jabatan} • {user.Departemen}
+                  <p className="text-xs md:text-sm text-slate-500">
+                    {user.Jabatan} • <span className="font-medium text-slate-700">{user.Departemen}</span>
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Seragam: {user.Ukuran_Seragam} | Status: {user.Status_Karyawan}
+                  <p className="text-[11px] text-slate-400">
+                    Ukuran Seragam: <strong className="text-slate-600">{user.Ukuran_Seragam || "-"}</strong>
                   </p>
                 </div>
               </div>
 
-              <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs uppercase font-semibold tracking-wider text-emerald-100">
-                    Sisa Cuti Tahunan
-                  </span>
-                  <CalendarDays className="w-5 h-5 text-emerald-200" />
+              {/* Kartu Saldo Minimalis & Elegan */}
+              <div className="grid grid-cols-2 gap-3.5 sm:min-w-[340px]">
+                <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between text-emerald-700">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">
+                      Cuti Tahunan
+                    </span>
+                    <CalendarDays className="w-4 h-4 opacity-80" />
+                  </div>
+                  <div className="my-1.5">
+                    <span className="text-3xl font-extrabold text-emerald-900">
+                      {user.Sisa_Cuti_Tahunan}
+                    </span>
+                    <span className="text-xs font-semibold text-emerald-700 ml-1">
+                      Hari
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-emerald-700/80 leading-tight">
+                    +1,25 hr tiap tgl 10
+                  </p>
                 </div>
-                <div className="my-2">
-                  <span className="text-4xl font-extrabold">{user.Sisa_Cuti_Tahunan}</span>
-                  <span className="text-sm ml-1.5 text-emerald-100">Hari</span>
-                </div>
-                <p className="text-xs text-emerald-100">
-                  Bertambah +1,25 hari setiap tgl 10 (Tetap/Kontrak)
-                </p>
-              </div>
 
-              <div className="bg-gradient-to-br from-amber-500 to-orange-600 text-white p-5 rounded-2xl shadow-sm flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs uppercase font-semibold tracking-wider text-amber-100">
-                    Sisa Day Off Payment (DP)
-                  </span>
-                  <Sparkles className="w-5 h-5 text-amber-100" />
+                <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between text-amber-700">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">
+                      Day Off (DP)
+                    </span>
+                    <Sparkles className="w-4 h-4 opacity-80" />
+                  </div>
+                  <div className="my-1.5">
+                    <span className="text-3xl font-extrabold text-amber-900">
+                      {user.Sisa_DP}
+                    </span>
+                    <span className="text-xs font-semibold text-amber-700 ml-1">
+                      Hari
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-amber-700/80 leading-tight">
+                    Berlaku maks. 3 bulan
+                  </p>
                 </div>
-                <div className="my-2">
-                  <span className="text-4xl font-extrabold">{user.Sisa_DP}</span>
-                  <span className="text-sm ml-1.5 text-amber-100">Hari</span>
-                </div>
-                <p className="text-xs text-amber-100">
-                  Masa berlaku DP maksimal 3 bulan
-                </p>
               </div>
             </div>
 
+            {/* Banner Info Masa Berlaku DP (Hanya muncul jika staff punya saldo DP aktif) */}
             {dpDetails.length > 0 && (
-              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
-                <h3 className="text-xs font-bold uppercase text-amber-800 flex items-center gap-1.5 mb-2.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-600" />
-                  Rincian Masa Berlaku Saldo Day Off Payment (DP) Anda (Berlaku 3 Bulan)
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+              <div className="bg-amber-50/90 border-t border-amber-200/70 px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  Masa Berlaku DP Anda:
+                </span>
+                <div className="flex flex-wrap gap-2">
                   {dpDetails.map((dp) => (
-                    <div
+                    <span
                       key={dp.ID_DP}
-                      className="bg-white p-3 rounded-xl border border-amber-200 flex items-center justify-between"
+                      className="text-[11px] bg-white border border-amber-200 text-slate-700 px-2.5 py-1 rounded-lg font-medium"
                     >
-                      <div>
-                        <p className="text-xs font-bold text-slate-800">
-                          {dp.Sisa_Aktif} Hari DP Aktif
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          Diperoleh: {dp.Tanggal_Dapat}
-                        </p>
-                      </div>
-                      <span className="text-[10px] font-semibold uppercase text-red-600 bg-red-50 px-2 py-0.5 rounded">
-                        Exp: {dp.Tanggal_Expired}
-                      </span>
-                    </div>
+                      <strong>{dp.Sisa_Aktif} Hari</strong> (Exp:{" "}
+                      <span className="text-red-600 font-semibold">{dp.Tanggal_Expired}</span>)
+                    </span>
                   ))}
                 </div>
               </div>
             )}
+          </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                <h3 className="font-bold text-slate-800 flex items-center gap-2 mb-4">
-                  <FileText className="w-5 h-5 text-amber-600" />
-                  Form Pengajuan Cuti / DP
+          {/* 2. MENU TAB NAVIGASI STAFF YANG BERSIH */}
+          <div className="bg-slate-200/70 p-1.5 rounded-2xl grid grid-cols-3 gap-1.5 max-w-xl mx-auto">
+            <button
+              onClick={() => setActiveTab("ajukan")}
+              className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition ${
+                activeTab === "ajukan"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <FileText className="w-4 h-4 text-amber-600" />
+              <span>Ajukan Cuti</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab("status")}
+              className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition ${
+                activeTab === "status"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Clock className="w-4 h-4 text-amber-600" />
+              <span>Status</span>
+              {pengajuanList.length > 0 && (
+                <span className="bg-slate-900 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                  {pengajuanList.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab("riwayat")}
+              className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition ${
+                activeTab === "riwayat"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <History className="w-4 h-4 text-amber-600" />
+              <span>Riwayat Saldo</span>
+            </button>
+          </div>
+
+          {/* 3. KONTEN TAB STAFF */}
+          {activeTab === "ajukan" && (
+            <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 md:p-8 max-w-2xl mx-auto">
+              <div className="mb-6">
+                <h3 className="text-lg font-bold text-slate-900">
+                  Formulir Pengajuan Cuti / Day Off
                 </h3>
-                <form onSubmit={handleAjukanCuti} className="space-y-3.5">
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Lengkapi tanggal dan rekan pengganti shift sebelum mengirim ke HRD.
+                </p>
+              </div>
+
+              <form onSubmit={handleAjukanCuti} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Jenis Pengajuan
+                  </label>
+                  <select
+                    value={formCuti.Jenis_Cuti}
+                    onChange={(e) =>
+                      setFormCuti({ ...formCuti, Jenis_Cuti: e.target.value })
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none transition"
+                  >
+                    <option value="Cuti Tahunan">Cuti Tahunan (Saldo: {user.Sisa_Cuti_Tahunan} Hari)</option>
+                    <option value="Day Off Payment (DP)">
+                      Day Off Payment / Extra Off (Saldo: {user.Sisa_DP} Hari)
+                    </option>
+                    <option value="Cuti Sakit">Cuti Sakit (Wajib Surat Dokter)</option>
+                    <option value="Cuti Khusus">Cuti Khusus (Menikah / Kedukaan)</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Jenis Pengajuan
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Tanggal Mulai
                     </label>
-                    <select
-                      value={formCuti.Jenis_Cuti}
-                      onChange={(e) =>
-                        setFormCuti({ ...formCuti, Jenis_Cuti: e.target.value })
-                      }
-                      className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-                    >
-                      <option value="Cuti Tahunan">Cuti Tahunan</option>
-                      <option value="Day Off Payment (DP)">
-                        Day Off Payment (DP / Extra Off)
-                      </option>
-                      <option value="Cuti Sakit">Cuti Sakit (Wajib Surat Dokter)</option>
-                      <option value="Cuti Khusus">Cuti Khusus (Menikah/Duka)</option>
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Tanggal Mulai
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        value={formCuti.Tanggal_Mulai}
-                        onChange={(e) =>
-                          setFormCuti({ ...formCuti, Tanggal_Mulai: e.target.value })
-                        }
-                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Tanggal Selesai
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        value={formCuti.Tanggal_Selesai}
-                        onChange={(e) =>
-                          setFormCuti({ ...formCuti, Tanggal_Selesai: e.target.value })
-                        }
-                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Total Hari
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        required
-                        value={formCuti.Jumlah_Hari}
-                        onChange={(e) =>
-                          setFormCuti({
-                            ...formCuti,
-                            Jumlah_Hari: Number(e.target.value),
-                          })
-                        }
-                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-slate-50 font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        PIC Pengganti Shift
-                      </label>
-                      <select
-                        required
-                        value={formCuti.PIC_Pengganti}
-                        onChange={(e) =>
-                          setFormCuti({ ...formCuti, PIC_Pengganti: e.target.value })
-                        }
-                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-                      >
-                        <option value="">-- Pilih Rekan --</option>
-                        {rekanDept.map((r) => (
-                          <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
-                            {r.Nama_Lengkap} ({r.Jabatan})
-                          </option>
-                        ))}
-                        <option value="Arranged by Supervisor">
-                          Diatur Supervisor / MOD
-                        </option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Alasan / Keterangan
-                    </label>
-                    <textarea
-                      rows={2}
+                    <input
+                      type="date"
                       required
-                      placeholder="Tuliskan alasan pengajuan..."
-                      value={formCuti.Alasan}
+                      value={formCuti.Tanggal_Mulai}
                       onChange={(e) =>
-                        setFormCuti({ ...formCuti, Alasan: e.target.value })
+                        setFormCuti({ ...formCuti, Tanggal_Mulai: e.target.value })
                       }
-                      className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     />
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Tanggal Selesai
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={formCuti.Tanggal_Selesai}
+                      onChange={(e) =>
+                        setFormCuti({ ...formCuti, Tanggal_Selesai: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Durasi (Hari)
+                    </label>
+                    <input
+                      type="number"
+                      min={0.5}
+                      step="0.5"
+                      required
+                      value={formCuti.Jumlah_Hari}
+                      onChange={(e) =>
+                        setFormCuti({
+                          ...formCuti,
+                          Jumlah_Hari: Number(e.target.value),
+                        })
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50 font-bold text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Rekan Pengganti Shift (Backup)
+                    </label>
+                    <select
+                      required
+                      value={formCuti.PIC_Pengganti}
+                      onChange={(e) =>
+                        setFormCuti({ ...formCuti, PIC_Pengganti: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    >
+                      <option value="">-- Pilih Rekan Satu Dept --</option>
+                      {rekanDept.map((r) => (
+                        <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
+                          {r.Nama_Lengkap} ({r.Jabatan})
+                        </option>
+                      ))}
+                      <option value="Arranged by Supervisor">
+                        Diatur Supervisor / MOD
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Alasan / Keterangan
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Contoh: Keperluan keluarga di luar kota..."
+                    value={formCuti.Alasan}
+                    onChange={(e) =>
+                      setFormCuti({ ...formCuti, Alasan: e.target.value })
+                    }
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full bg-slate-900 hover:bg-amber-600 text-white font-semibold py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                >
+                  <Send className="w-4 h-4" />
+                  {loading ? "Mengirim Pengajuan..." : "Kirim Pengajuan ke HRD"}
+                </button>
+              </form>
+            </div>
+          )}
+
+          {activeTab === "status" && (
+            <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 md:p-8 max-w-3xl mx-auto">
+              <div className="mb-5">
+                <h3 className="text-lg font-bold text-slate-900">
+                  Status Pengajuan Cuti & DP
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Pantau persetujuan pengajuan Anda secara real-time.
+                </p>
+              </div>
+
+              {pengajuanList.length === 0 ? (
+                <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                  <Clock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  <p className="text-sm font-medium text-slate-500">
+                    Belum ada pengajuan cuti atau DP.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {pengajuanList.map((item) => (
+                    <div
+                      key={item.ID_Pengajuan}
+                      className="p-4 rounded-2xl border border-slate-200 hover:border-slate-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-slate-900">
+                            {item.Jenis_Cuti}
+                          </span>
+                          <span className="text-xs bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-md font-semibold">
+                            {item.Jumlah_Hari} Hari
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          {item.Tanggal_Mulai} s/d {item.Tanggal_Selesai} • Pengganti:{" "}
+                          <strong className="text-slate-800">{item.PIC_Pengganti}</strong>
+                        </p>
+                        <p className="text-xs text-slate-500">"{item.Alasan}"</p>
+                        {item.Catatan_HR && item.Catatan_HR !== "-" && (
+                          <p className="text-xs text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg inline-block mt-1">
+                            Catatan HR: <strong>{item.Catatan_HR}</strong>
+                          </p>
+                        )}
+                      </div>
+
+                      <span
+                        className={`text-xs font-bold px-3.5 py-1.5 rounded-full self-start sm:self-center shrink-0 ${
+                          item.Status === "Approved"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : item.Status === "Rejected"
+                            ? "bg-red-100 text-red-700"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        {item.Status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "riwayat" && (
+            <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 md:p-8 max-w-3xl mx-auto">
+              <div className="mb-5">
+                <h3 className="text-lg font-bold text-slate-900">
+                  Riwayat Mutasi Cuti & Day Off
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Catatan penambahan bulanan, extra off, pemakaian cuti, dan DP kedaluwarsa.
+                </p>
+              </div>
+
+              {logList.length === 0 ? (
+                <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                  <History className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  <p className="text-sm font-medium text-slate-500">
+                    Belum ada catatan mutasi saldo.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {logList.map((log, i) => (
+                    <div
+                      key={i}
+                      className="py-3.5 flex items-center justify-between gap-4"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold text-slate-800">
+                          {log.Tipe_Transaksi}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {log.Tanggal} • {log.Keterangan_HR}
+                        </p>
+                      </div>
+                      <span
+                        className={`font-bold text-sm px-3 py-1 rounded-xl shrink-0 ${
+                          Number(log.Jumlah) >= 0
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        {Number(log.Jumlah) > 0 ? `+${log.Jumlah}` : log.Jumlah} Hari
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* ==================== TAMPILAN KHUSUS ADMIN / HR ==================== */}
+      {isAdmin && (
+        <main className="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">Total Karyawan Hotel</p>
+              <p className="text-2xl font-extrabold text-slate-800 mt-1">
+                {karyawanList.length}
+              </p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">Pengajuan Menunggu</p>
+              <p className="text-2xl font-extrabold text-amber-600 mt-1">
+                {pendingCount}
+              </p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">Total Saldo DP Aktif</p>
+              <p className="text-2xl font-extrabold text-teal-600 mt-1">
+                {karyawanList.reduce((acc, k) => acc + Number(k.Sisa_DP || 0), 0)} Hari
+              </p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">Accrual Cuti Tahunan</p>
+              <p className="text-lg font-extrabold text-emerald-600 mt-1">
+                +1,25 Hr / Tgl 10
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+            <button
+              onClick={() => setActiveTab("karyawan")}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
+                activeTab === "karyawan"
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-600 border border-slate-200"
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              Database Karyawan
+            </button>
+            <button
+              onClick={() => setActiveTab("approval")}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
+                activeTab === "approval"
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-600 border border-slate-200"
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
+              Approval Cuti & DP
+              {pendingCount > 0 && (
+                <span className="bg-amber-500 text-slate-900 text-xs px-2 py-0.5 rounded-full font-bold">
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab("dp_batches")}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
+                activeTab === "dp_batches"
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-600 border border-slate-200"
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              Monitoring Expired DP (3 Bln)
+            </button>
+            <button
+              onClick={() => setActiveTab("logs")}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
+                activeTab === "logs"
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-600 border border-slate-200"
+              }`}
+            >
+              <History className="w-4 h-4" />
+              Log Mutasi Cuti/DP
+            </button>
+          </div>
+
+          {activeTab === "karyawan" && (
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="p-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <select
+                  value={filterDept}
+                  onChange={(e) => setFilterDept(e.target.value)}
+                  className="border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                >
+                  <option value="ALL">Semua Departemen</option>
+                  {DEPARTEMEN_HOTEL.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={handleRunAccrual}
+                    disabled={loading}
+                    title="Tambahkan +1.25 hari cuti tahunan bulan ini untuk semua staf Tetap/Kontrak"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm disabled:opacity-50"
+                  >
+                    <CalendarPlus className="w-4 h-4" />
+                    +1.25 Cuti Bulanan (Tgl 10)
+                  </button>
 
                   <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2.5 rounded-xl transition"
+                    onClick={() => {
+                      setIsEditMode(false);
+                      setFormKaryawan({
+                        ID_Karyawan: generateNextId(),
+                        NIK_KTP: "",
+                        Nama_Lengkap: "",
+                        Departemen: "Front Office",
+                        Jabatan: "",
+                        Status_Karyawan: "PKWT (Kontrak)",
+                        Tanggal_Join: new Date().toISOString().split("T")[0],
+                        No_HP_Darurat: "",
+                        Ukuran_Seragam: "L",
+                        Sertifikat_Khusus: "",
+                        PIN_Login: "123456",
+                        Role: "STAFF",
+                        Sisa_Cuti_Tahunan: 12,
+                        Sisa_DP: 0,
+                        Link_Foto: "",
+                        fotoBase64: "",
+                      });
+                      setShowKaryawanModal(true);
+                    }}
+                    className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm"
                   >
-                    {loading ? "Mengirim..." : "Kirim Pengajuan ke HR"}
+                    <Plus className="w-4 h-4" />
+                    Tambah Karyawan Baru
                   </button>
-                </form>
-              </div>
-
-              <div className="lg:col-span-7 space-y-6">
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                  <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                    <Clock className="w-5 h-5 text-amber-600" />
-                    Status Pengajuan Saya
-                  </h3>
-                  <div className="space-y-3">
-                    {pengajuanList.length === 0 ? (
-                      <p className="text-sm text-slate-400">Belum ada riwayat pengajuan.</p>
-                    ) : (
-                      pengajuanList.map((item) => (
-                        <div
-                          key={item.ID_Pengajuan}
-                          className="p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                        >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-sm text-slate-800">
-                                {item.Jenis_Cuti}
-                              </span>
-                              <span className="text-xs bg-slate-100 px-2 py-0.5 rounded font-medium">
-                                {item.Jumlah_Hari} Hari
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              {item.Tanggal_Mulai} s/d {item.Tanggal_Selesai} • Backup:{" "}
-                              <strong>{item.PIC_Pengganti}</strong>
-                            </p>
-                            {item.Catatan_HR && item.Catatan_HR !== "-" && (
-                              <p className="text-xs text-amber-700 mt-1 italic">
-                                Catatan HR: {item.Catatan_HR}
-                              </p>
-                            )}
-                          </div>
-                          <span
-                            className={`text-xs font-bold px-3 py-1 rounded-full self-start sm:self-center ${
-                              item.Status === "Approved"
-                                ? "bg-emerald-100 text-emerald-700"
-                                : item.Status === "Rejected"
-                                ? "bg-red-100 text-red-700"
-                                : "bg-amber-100 text-amber-700"
-                            }`}
-                          >
-                            {item.Status}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                  <h3 className="font-bold text-slate-800 mb-3 flex items-center gap-2">
-                    <History className="w-5 h-5 text-slate-600" />
-                    Riwayat Mutasi Cuti & DP
-                  </h3>
-                  <div className="space-y-2 max-h-56 overflow-y-auto">
-                    {logList.length === 0 ? (
-                      <p className="text-sm text-slate-400">Belum ada riwayat mutasi.</p>
-                    ) : (
-                      logList.map((log, i) => (
-                        <div
-                          key={i}
-                          className="text-xs flex items-center justify-between py-2 border-b border-slate-100"
-                        >
-                          <div>
-                            <p className="font-semibold text-slate-700">
-                              {log.Tipe_Transaksi}
-                            </p>
-                            <p className="text-slate-400">
-                              {log.Tanggal} • {log.Keterangan_HR}
-                            </p>
-                          </div>
-                          <span
-                            className={`font-bold text-sm ${
-                              Number(log.Jumlah) >= 0
-                                ? "text-emerald-600"
-                                : "text-red-600"
-                            }`}
-                          >
-                            {Number(log.Jumlah) > 0 ? `+${log.Jumlah}` : log.Jumlah} Hari
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
                 </div>
               </div>
-            </div>
-          </>
-        )}
 
-        {/* ==================== TAMPILAN KHUSUS ADMIN / HR ==================== */}
-        {isAdmin && (
-          <>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <p className="text-xs text-slate-500">Total Karyawan Hotel</p>
-                <p className="text-2xl font-extrabold text-slate-800 mt-1">
-                  {karyawanList.length}
-                </p>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <p className="text-xs text-slate-500">Pengajuan Menunggu</p>
-                <p className="text-2xl font-extrabold text-amber-600 mt-1">
-                  {pendingCount}
-                </p>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <p className="text-xs text-slate-500">Total Saldo DP Aktif</p>
-                <p className="text-2xl font-extrabold text-teal-600 mt-1">
-                  {karyawanList.reduce((acc, k) => acc + Number(k.Sisa_DP || 0), 0)} Hari
-                </p>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <p className="text-xs text-slate-500">Accrual Cuti Tahunan</p>
-                <p className="text-lg font-extrabold text-emerald-600 mt-1">
-                  +1,25 Hr / Tgl 10
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-              <button
-                onClick={() => setActiveTab("karyawan")}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
-                  activeTab === "karyawan"
-                    ? "bg-slate-900 text-white"
-                    : "bg-white text-slate-600 border border-slate-200"
-                }`}
-              >
-                <Users className="w-4 h-4" />
-                Database Karyawan
-              </button>
-              <button
-                onClick={() => setActiveTab("approval")}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
-                  activeTab === "approval"
-                    ? "bg-slate-900 text-white"
-                    : "bg-white text-slate-600 border border-slate-200"
-                }`}
-              >
-                <UserCheck className="w-4 h-4" />
-                Approval Cuti & DP
-                {pendingCount > 0 && (
-                  <span className="bg-amber-500 text-slate-900 text-xs px-2 py-0.5 rounded-full font-bold">
-                    {pendingCount}
-                  </span>
-                )}
-              </button>
-              <button
-                onClick={() => setActiveTab("dp_batches")}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
-                  activeTab === "dp_batches"
-                    ? "bg-slate-900 text-white"
-                    : "bg-white text-slate-600 border border-slate-200"
-                }`}
-              >
-                <Sparkles className="w-4 h-4" />
-                Monitoring Expired DP (3 Bln)
-              </button>
-              <button
-                onClick={() => setActiveTab("logs")}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
-                  activeTab === "logs"
-                    ? "bg-slate-900 text-white"
-                    : "bg-white text-slate-600 border border-slate-200"
-                }`}
-              >
-                <History className="w-4 h-4" />
-                Log Mutasi Cuti/DP
-              </button>
-            </div>
-
-            {activeTab === "karyawan" && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="p-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  <select
-                    value={filterDept}
-                    onChange={(e) => setFilterDept(e.target.value)}
-                    className="border border-slate-300 rounded-xl px-3 py-2 text-sm"
-                  >
-                    <option value="ALL">Semua Departemen</option>
-                    {DEPARTEMEN_HOTEL.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={handleRunAccrual}
-                      disabled={loading}
-                      title="Tambahkan +1.25 hari cuti tahunan bulan ini untuk semua staf Tetap/Kontrak"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm disabled:opacity-50"
-                    >
-                      <CalendarPlus className="w-4 h-4" />
-                      +1.25 Cuti Bulanan (Tgl 10)
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        setIsEditMode(false);
-                        setFormKaryawan({
-                          ID_Karyawan: generateNextId(),
-                          NIK_KTP: "",
-                          Nama_Lengkap: "",
-                          Departemen: "Front Office",
-                          Jabatan: "",
-                          Status_Karyawan: "PKWT (Kontrak)",
-                          Tanggal_Join: new Date().toISOString().split("T")[0],
-                          No_HP_Darurat: "",
-                          Ukuran_Seragam: "L",
-                          Sertifikat_Khusus: "",
-                          PIN_Login: "123456",
-                          Role: "STAFF",
-                          Sisa_Cuti_Tahunan: 12,
-                          Sisa_DP: 0,
-                          Link_Foto: "",
-                          fotoBase64: "",
-                        });
-                        setShowKaryawanModal(true);
-                      }}
-                      className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Tambah Karyawan Baru
-                    </button>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-100 text-slate-600 text-xs uppercase">
-                        <th className="p-3.5">Karyawan</th>
-                        <th className="p-3.5">Departemen & Jabatan</th>
-                        <th className="p-3.5">Info Hotel</th>
-                        <th className="p-3.5 text-center">Cuti Tahunan</th>
-                        <th className="p-3.5 text-center">Day Off (DP)</th>
-                        <th className="p-3.5 text-right">Aksi HR</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-sm">
-                      {filteredKaryawan.map((emp) => (
-                        <tr key={emp.ID_Karyawan} className="hover:bg-slate-50">
-                          <td className="p-3.5">
-                            <div className="flex items-center gap-3">
-                              <img
-                                src={
-                                  emp.Link_Foto ||
-                                  `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                                    emp.Nama_Lengkap
-                                  )}&background=0f172a&color=fff`
-                                }
-                                alt={emp.Nama_Lengkap}
-                                className="w-11 h-11 rounded-full object-cover border border-slate-300"
-                              />
-                              <div>
-                                <div className="flex items-center gap-1.5">
-                                  <p className="font-bold text-slate-800">
-                                    {emp.Nama_Lengkap}
-                                  </p>
-                                  <span
-                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                      emp.Role === "HR"
-                                        ? "bg-indigo-100 text-indigo-700"
-                                        : "bg-slate-100 text-slate-600"
-                                    }`}
-                                  >
-                                    {emp.Role}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-slate-500">
-                                  {emp.ID_Karyawan} • PIN: {emp.PIN_Login}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-600 text-xs uppercase">
+                      <th className="p-3.5">Karyawan</th>
+                      <th className="p-3.5">Departemen & Jabatan</th>
+                      <th className="p-3.5">Info Hotel</th>
+                      <th className="p-3.5 text-center">Cuti Tahunan</th>
+                      <th className="p-3.5 text-center">Day Off (DP)</th>
+                      <th className="p-3.5 text-right">Aksi HR</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-sm">
+                    {filteredKaryawan.map((emp) => (
+                      <tr key={emp.ID_Karyawan} className="hover:bg-slate-50">
+                        <td className="p-3.5">
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={
+                                emp.Link_Foto ||
+                                `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                  emp.Nama_Lengkap
+                                )}&background=0f172a&color=fff`
+                              }
+                              alt={emp.Nama_Lengkap}
+                              className="w-11 h-11 rounded-full object-cover border border-slate-300"
+                            />
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-bold text-slate-800">
+                                  {emp.Nama_Lengkap}
                                 </p>
+                                <span
+                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                    emp.Role === "HR"
+                                      ? "bg-indigo-100 text-indigo-700"
+                                      : "bg-slate-100 text-slate-600"
+                                  }`}
+                                >
+                                  {emp.Role}
+                                </span>
                               </div>
-                            </div>
-                          </td>
-                          <td className="p-3.5">
-                            <span className="font-semibold text-slate-700 block">
-                              {emp.Departemen}
-                            </span>
-                            <span className="text-xs text-slate-500">
-                              {emp.Jabatan} ({emp.Status_Karyawan})
-                            </span>
-                          </td>
-                          <td className="p-3.5 text-xs text-slate-600">
-                            <p>Seragam: <strong>{emp.Ukuran_Seragam}</strong></p>
-                            <p>Darurat: {emp.No_HP_Darurat}</p>
-                            {emp.Sertifikat_Khusus && emp.Sertifikat_Khusus !== "-" && (
-                              <p className="text-amber-700 font-medium">
-                                Sertifikat: {emp.Sertifikat_Khusus}
+                              <p className="text-xs text-slate-500">
+                                {emp.ID_Karyawan} • PIN: {emp.PIN_Login}
                               </p>
-                            )}
-                          </td>
-                          <td className="p-3.5 text-center">
-                            <span className="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-lg">
-                              {emp.Sisa_Cuti_Tahunan} Hari
-                            </span>
-                          </td>
-                          <td className="p-3.5 text-center">
-                            <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-lg">
-                              {emp.Sisa_DP} Hari
-                            </span>
-                          </td>
-                          <td className="p-3.5 text-right space-x-1.5">
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-3.5">
+                          <span className="font-semibold text-slate-700 block">
+                            {emp.Departemen}
+                          </span>
+                          <span className="text-xs text-slate-500">
+                            {emp.Jabatan} ({emp.Status_Karyawan})
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-xs text-slate-600">
+                          <p>
+                            Seragam: <strong>{emp.Ukuran_Seragam}</strong>
+                          </p>
+                          <p>Darurat: {emp.No_HP_Darurat}</p>
+                          {emp.Sertifikat_Khusus && emp.Sertifikat_Khusus !== "-" && (
+                            <p className="text-amber-700 font-medium">
+                              Sertifikat: {emp.Sertifikat_Khusus}
+                            </p>
+                          )}
+                        </td>
+                        <td className="p-3.5 text-center">
+                          <span className="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-lg">
+                            {emp.Sisa_Cuti_Tahunan} Hari
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-center">
+                          <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-lg">
+                            {emp.Sisa_DP} Hari
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-right space-x-1.5">
+                          <button
+                            onClick={() => {
+                              setFormSaldo({
+                                ID_Karyawan: emp.ID_Karyawan,
+                                Nama_Lengkap: emp.Nama_Lengkap,
+                                Jenis_Saldo: "DP",
+                                Tanggal_Dapat: new Date().toISOString().split("T")[0],
+                                Jumlah: 1,
+                                Keterangan: "Extra Off / Masuk Public Holiday",
+                              });
+                              setShowSaldoModal(true);
+                            }}
+                            className="bg-teal-50 hover:bg-teal-100 text-teal-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
+                          >
+                            + DP / Cuti
+                          </button>
+                          <button
+                            onClick={() => {
+                              setIsEditMode(true);
+                              setFormKaryawan({ ...emp, fotoBase64: "" });
+                              setShowKaryawanModal(true);
+                            }}
+                            className="p-1.5 text-slate-600 hover:bg-slate-200 rounded-lg inline-flex"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() =>
+                              handleDeleteKaryawan(emp.ID_Karyawan, emp.Nama_Lengkap)
+                            }
+                            className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg inline-flex"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "approval" && (
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+              <h3 className="font-bold text-slate-800">
+                Daftar Pengajuan Cuti & Day Off Payment
+              </h3>
+              {pengajuanList.length === 0 ? (
+                <p className="text-sm text-slate-400">Belum ada pengajuan masuk.</p>
+              ) : (
+                <div className="space-y-3">
+                  {pengajuanList.map((req) => (
+                    <div
+                      key={req.ID_Pengajuan}
+                      className="p-4 border border-slate-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-slate-800">{req.Nama}</span>
+                          <span className="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600">
+                            {req.Departemen}
+                          </span>
+                          <span className="text-xs bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded">
+                            {req.Jenis_Cuti} ({req.Jumlah_Hari} Hari)
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-1">
+                          Tanggal: <strong>{req.Tanggal_Mulai}</strong> s/d{" "}
+                          <strong>{req.Tanggal_Selesai}</strong> | Pengganti Shift:{" "}
+                          <strong>{req.PIC_Pengganti}</strong>
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Alasan: {req.Alasan}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {req.Status === "Pending" ? (
+                          <>
                             <button
-                              onClick={() => {
-                                setFormSaldo({
-                                  ID_Karyawan: emp.ID_Karyawan,
-                                  Nama_Lengkap: emp.Nama_Lengkap,
-                                  Jenis_Saldo: "DP",
-                                  Tanggal_Dapat: new Date().toISOString().split("T")[0],
-                                  Jumlah: 1,
-                                  Keterangan: "Extra Off / Masuk Public Holiday",
-                                });
-                                setShowSaldoModal(true);
-                              }}
-                              className="bg-teal-50 hover:bg-teal-100 text-teal-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
+                              onClick={() =>
+                                handleProsesCuti(req.ID_Pengajuan, "Approved")
+                              }
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
                             >
-                              + DP / Cuti
-                            </button>
-                            <button
-                              onClick={() => {
-                                setIsEditMode(true);
-                                setFormKaryawan({ ...emp, fotoBase64: "" });
-                                setShowKaryawanModal(true);
-                              }}
-                              className="p-1.5 text-slate-600 hover:bg-slate-200 rounded-lg inline-flex"
-                            >
-                              <Edit3 className="w-4 h-4" />
+                              <CheckCircle2 className="w-4 h-4" />
+                              Approve
                             </button>
                             <button
                               onClick={() =>
-                                handleDeleteKaryawan(emp.ID_Karyawan, emp.Nama_Lengkap)
+                                handleProsesCuti(req.ID_Pengajuan, "Rejected")
                               }
-                              className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg inline-flex"
+                              className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <XCircle className="w-4 h-4" />
+                              Reject
                             </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {activeTab === "approval" && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
-                <h3 className="font-bold text-slate-800">
-                  Daftar Pengajuan Cuti & Day Off Payment
-                </h3>
-                {pengajuanList.length === 0 ? (
-                  <p className="text-sm text-slate-400">Belum ada pengajuan masuk.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {pengajuanList.map((req) => (
-                      <div
-                        key={req.ID_Pengajuan}
-                        className="p-4 border border-slate-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4"
-                      >
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-slate-800">{req.Nama}</span>
-                            <span className="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600">
-                              {req.Departemen}
-                            </span>
-                            <span className="text-xs bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded">
-                              {req.Jenis_Cuti} ({req.Jumlah_Hari} Hari)
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-600 mt-1">
-                            Tanggal: <strong>{req.Tanggal_Mulai}</strong> s/d{" "}
-                            <strong>{req.Tanggal_Selesai}</strong> | Pengganti Shift:{" "}
-                            <strong>{req.PIC_Pengganti}</strong>
-                          </p>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            Alasan: {req.Alasan}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {req.Status === "Pending" ? (
-                            <>
-                              <button
-                                onClick={() =>
-                                  handleProsesCuti(req.ID_Pengajuan, "Approved")
-                                }
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
-                              >
-                                <CheckCircle2 className="w-4 h-4" />
-                                Approve
-                              </button>
-                              <button
-                                onClick={() =>
-                                  handleProsesCuti(req.ID_Pengajuan, "Rejected")
-                                }
-                                className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
-                              >
-                                <XCircle className="w-4 h-4" />
-                                Reject
-                              </button>
-                            </>
-                          ) : (
-                            <span
-                              className={`text-xs font-bold px-3 py-1 rounded-full ${
-                                req.Status === "Approved"
-                                  ? "bg-emerald-100 text-emerald-700"
-                                  : "bg-red-100 text-red-700"
-                              }`}
-                            >
-                              {req.Status}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {activeTab === "dp_batches" && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-                <h3 className="font-bold text-slate-800 mb-1">
-                  Monitoring Masa Berlaku Saldo DP Karyawan (Maksimal 3 Bulan)
-                </h3>
-                <p className="text-xs text-slate-500 mb-4">
-                  Saldo DP diurutkan dari tanggal kedaluwarsa terdekat (FIFO) dan otomatis hangus melewati tanggal expired.
-                </p>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="bg-slate-100 text-xs uppercase text-slate-600">
-                        <th className="p-3">Karyawan</th>
-                        <th className="p-3">Tanggal Diperoleh</th>
-                        <th className="p-3">Batas Berlaku (3 Bln)</th>
-                        <th className="p-3 text-center">Sisa Aktif</th>
-                        <th className="p-3">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {dpDetails.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="p-4 text-center text-slate-400">
-                            Belum ada catatan saldo DP aktif.
-                          </td>
-                        </tr>
-                      ) : (
-                        dpDetails
-                          .sort((a, b) => a.Tanggal_Expired.localeCompare(b.Tanggal_Expired))
-                          .map((d) => (
-                            <tr key={d.ID_DP}>
-                              <td className="p-3 font-semibold">
-                                {d.Nama} ({d.ID_Karyawan})
-                              </td>
-                              <td className="p-3 text-xs">{d.Tanggal_Dapat}</td>
-                              <td className="p-3 text-xs font-bold text-red-600">
-                                {d.Tanggal_Expired}
-                              </td>
-                              <td className="p-3 text-center font-bold">
-                                {d.Sisa_Aktif} Hari
-                              </td>
-                              <td className="p-3">
-                                <span className="bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
-                                  {d.Status_DP}
-                                </span>
-                              </td>
-                            </tr>
-                          ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {activeTab === "logs" && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-                <h3 className="font-bold text-slate-800 mb-4">
-                  Riwayat Audit Penambahan, Pemotongan & Hangus Cuti / DP
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="bg-slate-100 text-xs uppercase text-slate-600">
-                        <th className="p-3">Tanggal</th>
-                        <th className="p-3">Karyawan</th>
-                        <th className="p-3">Tipe Transaksi</th>
-                        <th className="p-3">Jumlah</th>
-                        <th className="p-3">Keterangan HR</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {logList.map((l, idx) => (
-                        <tr key={idx}>
-                          <td className="p-3 text-xs text-slate-500">{l.Tanggal}</td>
-                          <td className="p-3 font-semibold">{l.Nama}</td>
-                          <td className="p-3">{l.Tipe_Transaksi}</td>
-                          <td
-                            className={`p-3 font-bold ${
-                              Number(l.Jumlah) >= 0 ? "text-emerald-600" : "text-red-600"
+                          </>
+                        ) : (
+                          <span
+                            className={`text-xs font-bold px-3 py-1 rounded-full ${
+                              req.Status === "Approved"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-red-100 text-red-700"
                             }`}
                           >
-                            {Number(l.Jumlah) > 0 ? `+${l.Jumlah}` : l.Jumlah}
-                          </td>
-                          <td className="p-3 text-xs text-slate-600">{l.Keterangan_HR}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                            {req.Status}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "dp_batches" && (
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+              <h3 className="font-bold text-slate-800 mb-1">
+                Monitoring Masa Berlaku Saldo DP Karyawan (Maksimal 3 Bulan)
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Saldo DP diurutkan dari tanggal kedaluwarsa terdekat (FIFO) dan otomatis hangus melewati tanggal expired.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="bg-slate-100 text-xs uppercase text-slate-600">
+                      <th className="p-3">Karyawan</th>
+                      <th className="p-3">Tanggal Diperoleh</th>
+                      <th className="p-3">Batas Berlaku (3 Bln)</th>
+                      <th className="p-3 text-center">Sisa Aktif</th>
+                      <th className="p-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {dpDetails.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="p-4 text-center text-slate-400">
+                          Belum ada catatan saldo DP aktif.
+                        </td>
+                      </tr>
+                    ) : (
+                      dpDetails
+                        .sort((a, b) => a.Tanggal_Expired.localeCompare(b.Tanggal_Expired))
+                        .map((d) => (
+                          <tr key={d.ID_DP}>
+                            <td className="p-3 font-semibold">
+                              {d.Nama} ({d.ID_Karyawan})
+                            </td>
+                            <td className="p-3 text-xs">{d.Tanggal_Dapat}</td>
+                            <td className="p-3 text-xs font-bold text-red-600">
+                              {d.Tanggal_Expired}
+                            </td>
+                            <td className="p-3 text-center font-bold">
+                              {d.Sisa_Aktif} Hari
+                            </td>
+                            <td className="p-3">
+                              <span className="bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                                {d.Status_DP}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                    )}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </>
-        )}
-      </main>
+            </div>
+          )}
+
+          {activeTab === "logs" && (
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+              <h3 className="font-bold text-slate-800 mb-4">
+                Riwayat Audit Penambahan, Pemotongan & Hangus Cuti / DP
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="bg-slate-100 text-xs uppercase text-slate-600">
+                      <th className="p-3">Tanggal</th>
+                      <th className="p-3">Karyawan</th>
+                      <th className="p-3">Tipe Transaksi</th>
+                      <th className="p-3">Jumlah</th>
+                      <th className="p-3">Keterangan HR</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {logList.map((l, idx) => (
+                      <tr key={idx}>
+                        <td className="p-3 text-xs text-slate-500">{l.Tanggal}</td>
+                        <td className="p-3 font-semibold">{l.Nama}</td>
+                        <td className="p-3">{l.Tipe_Transaksi}</td>
+                        <td
+                          className={`p-3 font-bold ${
+                            Number(l.Jumlah) >= 0 ? "text-emerald-600" : "text-red-600"
+                          }`}
+                        >
+                          {Number(l.Jumlah) > 0 ? `+${l.Jumlah}` : l.Jumlah}
+                        </td>
+                        <td className="p-3 text-xs text-slate-600">{l.Keterangan_HR}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </main>
+      )}
 
       {/* ==================== MODAL TAMBAH / EDIT KARYAWAN (KHUSUS ADMIN) ==================== */}
       {isAdmin && showKaryawanModal && (
@@ -1504,7 +1564,7 @@ export default function HotelHRApp() {
                     }
                     className="w-full border rounded-xl px-3 py-2 text-sm bg-white font-semibold"
                   >
-                    <option value="STAFF">STAFF (Menu Admin Terkunci)</option>
+                    <option value="STAFF">STAFF (Self-Service)</option>
                     <option value="HR">HR / ADMIN (Akses Penuh)</option>
                   </select>
                 </div>
