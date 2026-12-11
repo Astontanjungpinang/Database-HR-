@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   Lock,
   ShieldCheck,
+  CalendarPlus,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_GSHEET_URL || "";
@@ -244,6 +245,26 @@ export default function HotelHRApp() {
     setLoading(false);
   };
 
+  const handleRunAccrual = async () => {
+    if (!isAdmin) return;
+    if (
+      !confirm(
+        "Jalankan penambahan cuti tahunan bulanan (+1.25 hari) untuk semua karyawan Tetap/Kontrak bulan ini?"
+      )
+    )
+      return;
+    setLoading(true);
+    const res = await callApi({
+      action: "runAccrual",
+      requester_id: user.ID_Karyawan,
+    });
+    alert(res.message);
+    if (res.success) {
+      await loadDashboard(user.ID_Karyawan, user.Role);
+    }
+    setLoading(false);
+  };
+
   const handleAjukanCuti = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -453,7 +474,6 @@ export default function HotelHRApp() {
             <button
               type="button"
               disabled
-              onClick={() => alert("Menu ini terkunci khusus untuk akun Admin / HR.")}
               title="Terkunci: Hanya untuk akun Admin / HR"
               className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-200/70 text-slate-400 border border-slate-200 flex items-center gap-2 cursor-not-allowed select-none"
             >
@@ -516,7 +536,7 @@ export default function HotelHRApp() {
                   <span className="text-sm ml-1.5 text-emerald-100">Hari</span>
                 </div>
                 <p className="text-xs text-emerald-100">
-                  Dikelola & diperbarui oleh tim HRD
+                  Bertambah +1,25 hari setiap tgl 10 (Tetap/Kontrak)
                 </p>
               </div>
 
@@ -809,9 +829,9 @@ export default function HotelHRApp() {
                 </p>
               </div>
               <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <p className="text-xs text-slate-500">Masa Berlaku DP</p>
-                <p className="text-lg font-extrabold text-indigo-600 mt-1">
-                  3 Bulan (Auto-Expired)
+                <p className="text-xs text-slate-500">Accrual Cuti Tahunan</p>
+                <p className="text-lg font-extrabold text-emerald-600 mt-1">
+                  +1,25 Hr / Tgl 10
                 </p>
               </div>
             </div>
@@ -870,7 +890,7 @@ export default function HotelHRApp() {
 
             {activeTab === "karyawan" && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="p-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <select
                     value={filterDept}
                     onChange={(e) => setFilterDept(e.target.value)}
@@ -884,34 +904,46 @@ export default function HotelHRApp() {
                     ))}
                   </select>
 
-                  <button
-                    onClick={() => {
-                      setIsEditMode(false);
-                      setFormKaryawan({
-                        ID_Karyawan: generateNextId(),
-                        NIK_KTP: "",
-                        Nama_Lengkap: "",
-                        Departemen: "Front Office",
-                        Jabatan: "",
-                        Status_Karyawan: "PKWT (Kontrak)",
-                        Tanggal_Join: new Date().toISOString().split("T")[0],
-                        No_HP_Darurat: "",
-                        Ukuran_Seragam: "L",
-                        Sertifikat_Khusus: "",
-                        PIN_Login: "123456",
-                        Role: "STAFF",
-                        Sisa_Cuti_Tahunan: 12,
-                        Sisa_DP: 0,
-                        Link_Foto: "",
-                        fotoBase64: "",
-                      });
-                      setShowKaryawanModal(true);
-                    }}
-                    className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 self-start shadow-sm"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Tambah Karyawan Baru
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={handleRunAccrual}
+                      disabled={loading}
+                      title="Tambahkan +1.25 hari cuti tahunan bulan ini untuk semua staf Tetap/Kontrak"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm disabled:opacity-50"
+                    >
+                      <CalendarPlus className="w-4 h-4" />
+                      +1.25 Cuti Bulanan (Tgl 10)
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setIsEditMode(false);
+                        setFormKaryawan({
+                          ID_Karyawan: generateNextId(),
+                          NIK_KTP: "",
+                          Nama_Lengkap: "",
+                          Departemen: "Front Office",
+                          Jabatan: "",
+                          Status_Karyawan: "PKWT (Kontrak)",
+                          Tanggal_Join: new Date().toISOString().split("T")[0],
+                          No_HP_Darurat: "",
+                          Ukuran_Seragam: "L",
+                          Sertifikat_Khusus: "",
+                          PIN_Login: "123456",
+                          Role: "STAFF",
+                          Sisa_Cuti_Tahunan: 12,
+                          Sisa_DP: 0,
+                          Link_Foto: "",
+                          fotoBase64: "",
+                        });
+                        setShowKaryawanModal(true);
+                      }}
+                      className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Tambah Karyawan Baru
+                    </button>
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -1418,6 +1450,7 @@ export default function HotelHRApp() {
                   </label>
                   <input
                     type="number"
+                    step="0.25"
                     required
                     value={formKaryawan.Sisa_Cuti_Tahunan}
                     onChange={(e) =>
@@ -1551,6 +1584,7 @@ export default function HotelHRApp() {
                 </label>
                 <input
                   type="number"
+                  step="0.25"
                   required
                   value={formSaldo.Jumlah}
                   onChange={(e) =>
