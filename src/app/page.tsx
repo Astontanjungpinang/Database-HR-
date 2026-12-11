@@ -24,6 +24,10 @@ import {
   Send,
   BadgeCheck,
   Info,
+  Handshake,
+  Mail,
+  Phone,
+  Briefcase,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_GSHEET_URL || "";
@@ -74,6 +78,44 @@ const getMinBackdateStr = () => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
+// Helper: Menghitung lama masa kerja dari Tanggal_Join
+const hitungMasaKerja = (tglJoinStr: string) => {
+  if (!tglJoinStr) return "-";
+  const parts = String(tglJoinStr).split("-");
+  if (parts.length !== 3) return "-";
+
+  const start = new Date(
+    parseInt(parts[0], 10),
+    parseInt(parts[1], 10) - 1,
+    parseInt(parts[2], 10)
+  );
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  if (isNaN(start.getTime()) || start > today) return "0 Hari";
+
+  let years = today.getFullYear() - start.getFullYear();
+  let months = today.getMonth() - start.getMonth();
+  let days = today.getDate() - start.getDate();
+
+  if (days < 0) {
+    months--;
+    const prevMonth = new Date(today.getFullYear(), today.getMonth(), 0);
+    days += prevMonth.getDate();
+  }
+  if (months < 0) {
+    years--;
+    months += 12;
+  }
+
+  const hasil: string[] = [];
+  if (years > 0) hasil.push(`${years} Tahun`);
+  if (months > 0) hasil.push(`${months} Bulan`);
+  hasil.push(`${days} Hari`);
+
+  return hasil.join(" ");
+};
+
 export default function HotelHRApp() {
   const [user, setUser] = useState<any>(null);
   const [idInput, setIdInput] = useState("");
@@ -101,6 +143,8 @@ export default function HotelHRApp() {
     Jabatan: "",
     Status_Karyawan: "PKWT (Kontrak)",
     Tanggal_Join: "",
+    Email: "",
+    No_HP_Staff: "",
     No_HP_Darurat: "",
     Ukuran_Seragam: "L",
     Sertifikat_Khusus: "",
@@ -544,8 +588,9 @@ export default function HotelHRApp() {
       {!isAdmin && (
         <main className="max-w-5xl mx-auto px-4 py-6 md:py-8 space-y-6">
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
-            <div className="p-6 md:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="flex items-center gap-4">
+            <div className="p-6 md:p-7 flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+              {/* Identitas & Detail Staff */}
+              <div className="flex flex-col sm:flex-row items-start gap-4">
                 <img
                   src={
                     user.Link_Foto ||
@@ -554,9 +599,9 @@ export default function HotelHRApp() {
                     )}&background=0f172a&color=fff`
                   }
                   alt={user.Nama_Lengkap}
-                  className="w-16 h-16 md:w-20 md:h-20 rounded-2xl object-cover border-2 border-amber-500/80 shadow-sm shrink-0"
+                  className="w-20 h-20 md:w-24 md:h-24 rounded-2xl object-cover border-2 border-amber-500/80 shadow-sm shrink-0"
                 />
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] font-bold tracking-wider uppercase text-amber-700 bg-amber-100/80 px-2.5 py-0.5 rounded-md">
                       ID: {user.ID_Karyawan}
@@ -567,19 +612,55 @@ export default function HotelHRApp() {
                       </span>
                     )}
                   </div>
+
                   <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                     {user.Nama_Lengkap}
                   </h2>
-                  <p className="text-xs md:text-sm text-slate-500">
-                    {user.Jabatan} • <span className="font-medium text-slate-700">{user.Departemen}</span>
-                  </p>
-                  <p className="text-[11px] text-slate-400">
+
+                  <div className="space-y-1 pt-0.5 text-xs md:text-sm text-slate-600">
+                    <p className="flex items-center gap-2">
+                      <Briefcase className="w-4 h-4 text-slate-500 shrink-0" />
+                      <span>
+                        {user.Jabatan} •{" "}
+                        <strong className="text-slate-800">{user.Departemen}</strong>
+                      </span>
+                    </p>
+
+                    <p className="flex items-center gap-2">
+                      <Handshake className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span className="font-semibold text-slate-800">
+                        {hitungMasaKerja(user.Tanggal_Join)}
+                      </span>
+                      {user.Tanggal_Join && (
+                        <span className="text-[11px] text-slate-400">
+                          (Sejak {user.Tanggal_Join})
+                        </span>
+                      )}
+                    </p>
+
+                    {user.Email && user.Email !== "-" && (
+                      <p className="flex items-center gap-2">
+                        <Mail className="w-4 h-4 text-slate-500 shrink-0" />
+                        <span className="text-slate-700 break-all">{user.Email}</span>
+                      </p>
+                    )}
+
+                    {user.No_HP_Staff && user.No_HP_Staff !== "-" && (
+                      <p className="flex items-center gap-2">
+                        <Phone className="w-4 h-4 text-slate-500 shrink-0" />
+                        <span className="text-slate-700">{user.No_HP_Staff}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] text-slate-400 pt-1">
                     Seragam: <strong className="text-slate-600">{user.Ukuran_Seragam || "-"}</strong> • Agama: <strong className="text-slate-600">{user.Agama || "-"}</strong> • Status: <strong className="text-slate-600">{user.Status_Pernikahan || "-"}</strong> ({user.Status_Pernikahan === "Belum Menikah" ? 0 : (user.Jumlah_Anak || 0)} Anak)
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3.5 sm:min-w-[340px]">
+              {/* Kartu Saldo Cuti & DP */}
+              <div className="grid grid-cols-2 gap-3.5 sm:min-w-[340px] self-stretch lg:self-center">
                 <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-4 flex flex-col justify-between">
                   <div className="flex items-center justify-between text-emerald-700">
                     <span className="text-[11px] font-bold uppercase tracking-wider">
@@ -1136,6 +1217,8 @@ export default function HotelHRApp() {
                         Jabatan: "",
                         Status_Karyawan: "PKWT (Kontrak)",
                         Tanggal_Join: new Date().toISOString().split("T")[0],
+                        Email: "",
+                        No_HP_Staff: "",
                         No_HP_Darurat: "",
                         Ukuran_Seragam: "L",
                         Sertifikat_Khusus: "",
@@ -1164,8 +1247,8 @@ export default function HotelHRApp() {
                   <thead>
                     <tr className="bg-slate-100 text-slate-600 text-xs uppercase">
                       <th className="p-3.5">Karyawan</th>
-                      <th className="p-3.5">Departemen & Jabatan</th>
-                      <th className="p-3.5">Info Personal & Hotel</th>
+                      <th className="p-3.5">Departemen & Masa Kerja</th>
+                      <th className="p-3.5">Kontak & Info Personal</th>
                       <th className="p-3.5 text-center">Cuti Tahunan</th>
                       <th className="p-3.5 text-center">Saldo DP</th>
                       <th className="p-3.5 text-right">Aksi HR</th>
@@ -1209,30 +1292,31 @@ export default function HotelHRApp() {
                         </td>
                         <td className="p-3.5">
                           <span className="font-semibold text-slate-700 block">
-                            {emp.Departemen}
+                            {emp.Departemen} — {emp.Jabatan}
                           </span>
-                          <span className="text-xs text-slate-500 block">
-                            {emp.Jabatan}
+                          <span className="text-xs text-amber-700 font-semibold block mt-0.5">
+                            Masa Kerja: {hitungMasaKerja(emp.Tanggal_Join)}
                           </span>
-                          <span className="text-[11px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded inline-block mt-0.5">
+                          <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded inline-block mt-0.5">
                             {emp.Status_Karyawan || "Belum diatur"}
                           </span>
                         </td>
                         <td className="p-3.5 text-xs text-slate-600 space-y-0.5">
                           <p>
-                            Agama: <strong>{emp.Agama || "-"}</strong> |{" "}
-                            <strong>{emp.Status_Pernikahan || "-"}</strong> (
-                            {emp.Status_Pernikahan === "Belum Menikah" ? 0 : (emp.Jumlah_Anak || 0)} Anak)
+                            Email: <strong>{emp.Email || "-"}</strong>
                           </p>
                           <p>
-                            Seragam: <strong>{emp.Ukuran_Seragam || "-"}</strong> • Darurat:{" "}
+                            HP Staff: <strong>{emp.No_HP_Staff || "-"}</strong> • Darurat:{" "}
                             {emp.No_HP_Darurat || "-"}
                           </p>
-                          {emp.Sertifikat_Khusus && emp.Sertifikat_Khusus !== "-" && (
-                            <p className="text-amber-700 font-medium">
-                              Sertifikat: {emp.Sertifikat_Khusus}
-                            </p>
-                          )}
+                          <p>
+                            Agama: <strong>{emp.Agama || "-"}</strong> |{" "}
+                            <strong>{emp.Status_Pernikahan || "-"}</strong> (
+                            {emp.Status_Pernikahan === "Belum Menikah"
+                              ? 0
+                              : emp.Jumlah_Anak || 0}{" "}
+                            Anak) • Seragam: <strong>{emp.Ukuran_Seragam || "-"}</strong>
+                          </p>
                         </td>
                         <td className="p-3.5 text-center">
                           <span className="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-lg">
@@ -1268,6 +1352,8 @@ export default function HotelHRApp() {
                               setIsEditMode(true);
                               setFormKaryawan({
                                 ...emp,
+                                Email: emp.Email || "",
+                                No_HP_Staff: emp.No_HP_Staff || "",
                                 Status_Karyawan: emp.Status_Karyawan || "PKWTT (Tetap)",
                                 Agama: emp.Agama || "Islam",
                                 Status_Pernikahan: statusNikah,
@@ -1606,6 +1692,40 @@ export default function HotelHRApp() {
                 </div>
               </div>
 
+              {/* Kontak Staff: Email & No HP Staff */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Email Staff
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="contoh: staff@hotel.com"
+                    value={formKaryawan.Email}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, Email: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    No HP Staff (WhatsApp)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: +6282283110609"
+                    value={formKaryawan.No_HP_Staff}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, No_HP_Staff: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-slate-600">
@@ -1641,6 +1761,11 @@ export default function HotelHRApp() {
                     }
                     className="w-full border rounded-xl px-3 py-2 text-sm"
                   />
+                  {formKaryawan.Tanggal_Join && (
+                    <p className="text-[10px] text-amber-700 font-semibold mt-0.5">
+                      Masa kerja: {hitungMasaKerja(formKaryawan.Tanggal_Join)}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-slate-600">
