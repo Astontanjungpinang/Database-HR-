@@ -146,7 +146,7 @@ export default function HotelHRApp() {
       const diff =
         Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)) + 1;
       if (diff > 0) {
-        setFormCuti((prev) => ({ ...prev, Jumlah_Hari: diff }));
+        setFormCuti((prev) => ({ ...prev, Jumlah_Hari: Math.round(diff) }));
       }
     }
   }, [formCuti.Tanggal_Mulai, formCuti.Tanggal_Selesai]);
@@ -296,10 +296,13 @@ export default function HotelHRApp() {
   const handleAjukanCuti = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    const durasiBulat = Math.max(1, Math.round(Number(formCuti.Jumlah_Hari) || 1));
     const res = await callApi({
       action: "ajukanCuti",
       data: {
         ...formCuti,
+        Jumlah_Hari: durasiBulat,
+        PIC_Pengganti: formCuti.PIC_Pengganti || "-",
         ID_Karyawan: user.ID_Karyawan,
       },
     });
@@ -641,7 +644,7 @@ export default function HotelHRApp() {
                   Formulir Pengajuan Cuti / Day Off
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Lengkapi tanggal dan rekan pengganti shift sebelum mengirim ke HRD.
+                  Tentukan tanggal cuti dan alasan pengajuan sebelum mengirim ke HRD.
                 </p>
               </div>
 
@@ -704,32 +707,37 @@ export default function HotelHRApp() {
                     </label>
                     <input
                       type="number"
-                      min={0.5}
-                      step="0.5"
+                      min={1}
+                      step={1}
                       required
                       value={formCuti.Jumlah_Hari}
-                      onChange={(e) =>
+                      onKeyDown={(e) => {
+                        if (e.key === "." || e.key === "," || e.key === "-" || e.key === "e") {
+                          e.preventDefault();
+                        }
+                      }}
+                      onChange={(e) => {
+                        const val = Math.max(1, Math.floor(Number(e.target.value) || 1));
                         setFormCuti({
                           ...formCuti,
-                          Jumlah_Hari: Number(e.target.value),
-                        })
-                      }
+                          Jumlah_Hari: val,
+                        });
+                      }}
                       className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50 font-bold text-slate-800"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Rekan Pengganti Shift (Backup)
+                      Rekan Pengganti Shift <span className="text-slate-400 font-normal">(Opsional)</span>
                     </label>
                     <select
-                      required
                       value={formCuti.PIC_Pengganti}
                       onChange={(e) =>
                         setFormCuti({ ...formCuti, PIC_Pengganti: e.target.value })
                       }
                       className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     >
-                      <option value="">-- Pilih Rekan Satu Dept --</option>
+                      <option value="">-- Tidak Ada / Opsional --</option>
                       {rekanDept.map((r) => (
                         <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
                           {r.Nama_Lengkap} ({r.Jabatan})
@@ -805,8 +813,13 @@ export default function HotelHRApp() {
                           </span>
                         </div>
                         <p className="text-xs text-slate-600">
-                          {item.Tanggal_Mulai} s/d {item.Tanggal_Selesai} • Pengganti:{" "}
-                          <strong className="text-slate-800">{item.PIC_Pengganti}</strong>
+                          {item.Tanggal_Mulai} s/d {item.Tanggal_Selesai}
+                          {item.PIC_Pengganti && item.PIC_Pengganti !== "-" && (
+                            <>
+                              {" "}• Pengganti:{" "}
+                              <strong className="text-slate-800">{item.PIC_Pengganti}</strong>
+                            </>
+                          )}
                         </p>
                         <p className="text-xs text-slate-500">"{item.Alasan}"</p>
                         {item.Catatan_HR && item.Catatan_HR !== "-" && (
@@ -1192,7 +1205,7 @@ export default function HotelHRApp() {
                         <p className="text-xs text-slate-600 mt-1">
                           Tanggal: <strong>{req.Tanggal_Mulai}</strong> s/d{" "}
                           <strong>{req.Tanggal_Selesai}</strong> | Pengganti Shift:{" "}
-                          <strong>{req.PIC_Pengganti}</strong>
+                          <strong>{req.PIC_Pengganti || "-"}</strong>
                         </p>
                         <p className="text-xs text-slate-500 mt-0.5">
                           Alasan: {req.Alasan}
@@ -1496,7 +1509,6 @@ export default function HotelHRApp() {
                 </div>
               </div>
 
-              {/* BARIS BARU: AGAMA, STATUS PERNIKAHAN, JUMLAH ANAK */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
                 <div>
                   <label className="text-xs font-semibold text-slate-600">
