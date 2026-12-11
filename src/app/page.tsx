@@ -11,7 +11,6 @@ import {
   XCircle,
   Camera,
   Building2,
-  ShieldCheck,
   History,
   UserCheck,
   Edit3,
@@ -19,6 +18,7 @@ import {
   FileText,
   Sparkles,
   RefreshCw,
+  AlertTriangle,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_GSHEET_URL || "";
@@ -27,10 +27,10 @@ const DEPARTEMEN_HOTEL = [
   "Front Office",
   "Housekeeping",
   "F&B Service",
-  "F&B Product",
-  "Engineering",
+  "F&B Product (Kitchen)",
+  "Engineering & Maintenance",
   "Sales & Marketing",
-  "Accounting",
+  "Accounting & Purchasing",
   "HR & Admin",
   "Security",
 ];
@@ -54,7 +54,8 @@ export default function HotelHRApp() {
   const [rekanDept, setRekanDept] = useState<any[]>([]);
   const [pengajuanList, setPengajuanList] = useState<any[]>([]);
   const [logList, setLogList] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState("overview");
+  const [dpDetails, setDpDetails] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState("karyawan");
   const [filterDept, setFilterDept] = useState("ALL");
 
   // Modal & Form States
@@ -95,11 +96,11 @@ export default function HotelHRApp() {
     ID_Karyawan: "",
     Nama_Lengkap: "",
     Jenis_Saldo: "DP",
+    Tanggal_Dapat: new Date().toISOString().split("T")[0],
     Jumlah: 1,
     Keterangan: "Masuk Public Holiday / Extra Off",
   });
 
-  // Helper Call Apps Script
   const callApi = async (payload: any) => {
     if (!API_URL) {
       alert("NEXT_PUBLIC_GSHEET_URL belum diatur di Environment Variables!");
@@ -112,7 +113,6 @@ export default function HotelHRApp() {
     return await res.json();
   };
 
-  // Hitung otomatis jumlah hari cuti saat tanggal dipilih
   useEffect(() => {
     if (formCuti.Tanggal_Mulai && formCuti.Tanggal_Selesai) {
       const start = new Date(formCuti.Tanggal_Mulai);
@@ -158,6 +158,7 @@ export default function HotelHRApp() {
       setUser(res.currentUser);
       setPengajuanList(res.pengajuan || []);
       setLogList(res.logs || []);
+      setDpDetails(res.dpDetails || []);
       if (role === "HR") {
         setKaryawanList(res.karyawan || []);
       } else {
@@ -167,7 +168,6 @@ export default function HotelHRApp() {
     setLoading(false);
   };
 
-  // Kompres & Konversi Foto ke Base64 sebelum dikirim ke Drive
   const handleFotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -282,6 +282,14 @@ export default function HotelHRApp() {
     setLoading(false);
   };
 
+  // Hitung tanggal expired preview (+3 bulan) untuk modal HR
+  const getPreviewExpired = (tglStr: string) => {
+    if (!tglStr) return "-";
+    const d = new Date(tglStr);
+    const exp = new Date(d.getFullYear(), d.getMonth() + 3, d.getDate());
+    return exp.toISOString().split("T")[0];
+  };
+
   // ==================== HALAMAN LOGIN ====================
   if (!user) {
     return (
@@ -390,7 +398,6 @@ export default function HotelHRApp() {
         {/* ==================== TAMPILAN KHUSUS STAFF ==================== */}
         {user.Role !== "HR" && (
           <>
-            {/* Kartu Profil & Saldo Cuti / DP */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4">
                 <img
@@ -447,14 +454,45 @@ export default function HotelHRApp() {
                   <span className="text-sm ml-1.5 text-amber-100">Hari</span>
                 </div>
                 <p className="text-xs text-amber-100">
-                  Saldo pengganti libur Public Holiday / Lembur
+                  Masa berlaku DP maksimal 3 bulan (otomatis hangus jika lewat)
                 </p>
               </div>
             </div>
 
+            {/* Rincian Masa Berlaku DP Aktif Staff */}
+            {dpDetails.length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+                <h3 className="text-xs font-bold uppercase text-amber-800 flex items-center gap-1.5 mb-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600" />
+                  Rincian Masa Berlaku Saldo Day Off Payment (DP) Anda (Berlaku 3 Bulan)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                  {dpDetails.map((dp) => (
+                    <div
+                      key={dp.ID_DP}
+                      className="bg-white p-3 rounded-xl border border-amber-200 flex items-center justify-between"
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-slate-800">
+                          {dp.Sisa_Aktif} Hari DP Aktif
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Diperoleh: {dp.Tanggal_Dapat}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] font-semibold uppercase text-red-600 bg-red-50 px-2 py-0.5 rounded">
+                          Exp: {dp.Tanggal_Expired}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Form Pengajuan & Riwayat Status Staff */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Form Ajukan Cuti / DP */}
               <div className="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                 <h3 className="font-bold text-slate-800 flex items-center gap-2 mb-4">
                   <FileText className="w-5 h-5 text-amber-600" />
@@ -582,7 +620,6 @@ export default function HotelHRApp() {
                 </form>
               </div>
 
-              {/* Riwayat Pengajuan & Log Saldo */}
               <div className="lg:col-span-7 space-y-6">
                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                   <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
@@ -634,7 +671,6 @@ export default function HotelHRApp() {
                   </div>
                 </div>
 
-                {/* Mutasi Saldo DP & Cuti */}
                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                   <h3 className="font-bold text-slate-800 mb-3 flex items-center gap-2">
                     <History className="w-5 h-5 text-slate-600" />
@@ -679,7 +715,6 @@ export default function HotelHRApp() {
         {/* ==================== TAMPILAN KHUSUS HR ==================== */}
         {user.Role === "HR" && (
           <>
-            {/* Ringkasan Statistik HR */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
                 <p className="text-xs text-slate-500">Total Karyawan Hotel</p>
@@ -694,20 +729,19 @@ export default function HotelHRApp() {
                 </p>
               </div>
               <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <p className="text-xs text-slate-500">Total Saldo DP Beredar</p>
+                <p className="text-xs text-slate-500">Total Saldo DP Aktif</p>
                 <p className="text-2xl font-extrabold text-teal-600 mt-1">
                   {karyawanList.reduce((acc, k) => acc + Number(k.Sisa_DP || 0), 0)} Hari
                 </p>
               </div>
               <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <p className="text-xs text-slate-500">Departemen Aktif</p>
-                <p className="text-2xl font-extrabold text-indigo-600 mt-1">
-                  {new Set(karyawanList.map((k) => k.Departemen)).size}
+                <p className="text-xs text-slate-500">Masa Berlaku DP</p>
+                <p className="text-lg font-extrabold text-indigo-600 mt-1">
+                  3 Bulan (Auto-Expired)
                 </p>
               </div>
             </div>
 
-            {/* Navigasi Tab HR */}
             <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
               <button
                 onClick={() => setActiveTab("karyawan")}
@@ -737,6 +771,17 @@ export default function HotelHRApp() {
                 )}
               </button>
               <button
+                onClick={() => setActiveTab("dp_batches")}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
+                  activeTab === "dp_batches"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-600 border border-slate-200"
+                }`}
+              >
+                <Sparkles className="w-4 h-4" />
+                Monitoring Expired DP (3 Bln)
+              </button>
+              <button
                 onClick={() => setActiveTab("logs")}
                 className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
                   activeTab === "logs"
@@ -753,20 +798,18 @@ export default function HotelHRApp() {
             {activeTab === "karyawan" && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                 <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={filterDept}
-                      onChange={(e) => setFilterDept(e.target.value)}
-                      className="border border-slate-300 rounded-xl px-3 py-2 text-sm"
-                    >
-                      <option value="ALL">Semua Departemen</option>
-                      {DEPARTEMEN_HOTEL.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <select
+                    value={filterDept}
+                    onChange={(e) => setFilterDept(e.target.value)}
+                    className="border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                  >
+                    <option value="ALL">Semua Departemen</option>
+                    {DEPARTEMEN_HOTEL.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
 
                   <button
                     onClick={() => {
@@ -869,13 +912,13 @@ export default function HotelHRApp() {
                                   ID_Karyawan: emp.ID_Karyawan,
                                   Nama_Lengkap: emp.Nama_Lengkap,
                                   Jenis_Saldo: "DP",
+                                  Tanggal_Dapat: new Date().toISOString().split("T")[0],
                                   Jumlah: 1,
                                   Keterangan: "Extra Off / Masuk Public Holiday",
                                 });
                                 setShowSaldoModal(true);
                               }}
                               className="bg-teal-50 hover:bg-teal-100 text-teal-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
-                              title="Tambah/Kurangi Saldo DP atau Cuti"
                             >
                               + DP / Cuti
                             </button>
@@ -886,7 +929,6 @@ export default function HotelHRApp() {
                                 setShowKaryawanModal(true);
                               }}
                               className="p-1.5 text-slate-600 hover:bg-slate-200 rounded-lg inline-flex"
-                              title="Edit Data & Foto"
                             >
                               <Edit3 className="w-4 h-4" />
                             </button>
@@ -895,7 +937,6 @@ export default function HotelHRApp() {
                                 handleDeleteKaryawan(emp.ID_Karyawan, emp.Nama_Lengkap)
                               }
                               className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg inline-flex"
-                              title="Hapus"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -984,11 +1025,67 @@ export default function HotelHRApp() {
               </div>
             )}
 
-            {/* TAB 3: LOG MUTASI */}
+            {/* TAB 3: MONITORING EXPIRED DP 3 BULAN */}
+            {activeTab === "dp_batches" && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h3 className="font-bold text-slate-800 mb-1">
+                  Monitoring Masa Berlaku Saldo DP Karyawan (Maksimal 3 Bulan)
+                </h3>
+                <p className="text-xs text-slate-500 mb-4">
+                  Saldo DP diurutkan dari tanggal kedaluwarsa terdekat (FIFO) dan otomatis hangus melewati tanggal expired.
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="bg-slate-100 text-xs uppercase text-slate-600">
+                        <th className="p-3">Karyawan</th>
+                        <th className="p-3">Tanggal Diperoleh</th>
+                        <th className="p-3">Batas Berlaku (3 Bln)</th>
+                        <th className="p-3 text-center">Sisa Aktif</th>
+                        <th className="p-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {dpDetails.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="p-4 text-center text-slate-400">
+                            Belum ada catatan saldo DP aktif.
+                          </td>
+                        </tr>
+                      ) : (
+                        dpDetails
+                          .sort((a, b) => a.Tanggal_Expired.localeCompare(b.Tanggal_Expired))
+                          .map((d) => (
+                            <tr key={d.ID_DP}>
+                              <td className="p-3 font-semibold">
+                                {d.Nama} ({d.ID_Karyawan})
+                              </td>
+                              <td className="p-3 text-xs">{d.Tanggal_Dapat}</td>
+                              <td className="p-3 text-xs font-bold text-red-600">
+                                {d.Tanggal_Expired}
+                              </td>
+                              <td className="p-3 text-center font-bold">
+                                {d.Sisa_Aktif} Hari
+                              </td>
+                              <td className="p-3">
+                                <span className="bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                                  {d.Status_DP}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: LOG MUTASI */}
             {activeTab === "logs" && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <h3 className="font-bold text-slate-800 mb-4">
-                  Riwayat Audit Penambahan & Pemotongan Cuti / DP
+                  Riwayat Audit Penambahan, Pemotongan & Hangus Cuti / DP
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
@@ -1035,7 +1132,6 @@ export default function HotelHRApp() {
             </h3>
 
             <form onSubmit={handleSaveKaryawan} className="space-y-4">
-              {/* Upload Foto */}
               <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
                 <img
                   src={
@@ -1340,10 +1436,34 @@ export default function HotelHRApp() {
                   }
                   className="w-full border rounded-xl px-3 py-2 text-sm"
                 >
-                  <option value="DP">Day Off Payment (DP)</option>
+                  <option value="DP">Day Off Payment (DP — Berlaku 3 Bulan)</option>
                   <option value="CUTI">Cuti Tahunan</option>
                 </select>
               </div>
+
+              {formSaldo.Jenis_Saldo === "DP" && formSaldo.Jumlah > 0 && (
+                <div className="bg-amber-50 p-3 rounded-xl border border-amber-200 space-y-2">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">
+                      Tanggal Masuk PH / Perolehan DP
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={formSaldo.Tanggal_Dapat}
+                      onChange={(e) =>
+                        setFormSaldo({ ...formSaldo, Tanggal_Dapat: e.target.value })
+                      }
+                      className="w-full border rounded-xl px-3 py-1.5 text-sm bg-white mt-1"
+                    />
+                  </div>
+                  <p className="text-xs text-amber-800">
+                    Otomatis hangus (expired) pada:{" "}
+                    <strong>{getPreviewExpired(formSaldo.Tanggal_Dapat)}</strong>
+                  </p>
+                </div>
+              )}
+
               <div>
                 <label className="text-xs font-semibold text-slate-600">
                   Jumlah Hari (Gunakan minus `-` untuk mengurangi)
