@@ -139,6 +139,7 @@ export default function HotelHRApp() {
   const isAdmin = user && String(user.Role).toUpperCase() === "HR";
   const minBackdate = getMinBackdateStr();
   const hasSaldoDP = user && Number(user.Sisa_DP || 0) > 0;
+  const isBelumMenikah = formKaryawan.Status_Pernikahan === "Belum Menikah";
 
   // Cek apakah Staff berhak klaim DP (PKWTT / PKWT)
   const canClaimDP =
@@ -262,6 +263,12 @@ export default function HotelHRApp() {
     e.preventDefault();
     if (!isAdmin) return;
     setLoading(true);
+    const statusPernikahanFinal = formKaryawan.Status_Pernikahan || "Belum Menikah";
+    const jumlahAnakFinal =
+      statusPernikahanFinal === "Belum Menikah"
+        ? 0
+        : Number(formKaryawan.Jumlah_Anak || 0);
+
     const res = await callApi({
       action: "saveKaryawan",
       requester_id: user.ID_Karyawan,
@@ -269,8 +276,8 @@ export default function HotelHRApp() {
         ...formKaryawan,
         Status_Karyawan: formKaryawan.Status_Karyawan || "PKWTT (Tetap)",
         Agama: formKaryawan.Agama || "Islam",
-        Status_Pernikahan: formKaryawan.Status_Pernikahan || "Belum Menikah",
-        Jumlah_Anak: Number(formKaryawan.Jumlah_Anak || 0),
+        Status_Pernikahan: statusPernikahanFinal,
+        Jumlah_Anak: jumlahAnakFinal,
         isEdit: isEditMode,
       },
     });
@@ -324,13 +331,11 @@ export default function HotelHRApp() {
   const handleAjukanCuti = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Validasi saldo DP jika memilih menggunakan Saldo DP
     if (formCuti.Jenis_Cuti === "Day Off Payment (DP)" && !hasSaldoDP) {
       alert("Saldo DP (Day Payment Off) Anda saat ini 0 hari sehingga tidak dapat diajukan.");
       return;
     }
 
-    // Validasi maksimal backdate 10 hari ke belakang
     if (formCuti.Tanggal_Mulai < minBackdate || formCuti.Tanggal_Selesai < minBackdate) {
       alert(`Tanggal pengajuan maksimal mundur (backdate) 10 hari ke belakang (${minBackdate}).`);
       return;
@@ -569,7 +574,7 @@ export default function HotelHRApp() {
                     {user.Jabatan} • <span className="font-medium text-slate-700">{user.Departemen}</span>
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    Seragam: <strong className="text-slate-600">{user.Ukuran_Seragam || "-"}</strong> • Agama: <strong className="text-slate-600">{user.Agama || "-"}</strong> • Status: <strong className="text-slate-600">{user.Status_Pernikahan || "-"}</strong> ({user.Jumlah_Anak || 0} Anak)
+                    Seragam: <strong className="text-slate-600">{user.Ukuran_Seragam || "-"}</strong> • Agama: <strong className="text-slate-600">{user.Agama || "-"}</strong> • Status: <strong className="text-slate-600">{user.Status_Pernikahan || "-"}</strong> ({user.Status_Pernikahan === "Belum Menikah" ? 0 : (user.Jumlah_Anak || 0)} Anak)
                   </p>
                 </div>
               </div>
@@ -1217,7 +1222,7 @@ export default function HotelHRApp() {
                           <p>
                             Agama: <strong>{emp.Agama || "-"}</strong> |{" "}
                             <strong>{emp.Status_Pernikahan || "-"}</strong> (
-                            {emp.Jumlah_Anak || 0} Anak)
+                            {emp.Status_Pernikahan === "Belum Menikah" ? 0 : (emp.Jumlah_Anak || 0)} Anak)
                           </p>
                           <p>
                             Seragam: <strong>{emp.Ukuran_Seragam || "-"}</strong> • Darurat:{" "}
@@ -1258,14 +1263,18 @@ export default function HotelHRApp() {
                           </button>
                           <button
                             onClick={() => {
+                              const statusNikah =
+                                emp.Status_Pernikahan || "Belum Menikah";
                               setIsEditMode(true);
                               setFormKaryawan({
                                 ...emp,
                                 Status_Karyawan: emp.Status_Karyawan || "PKWTT (Tetap)",
                                 Agama: emp.Agama || "Islam",
-                                Status_Pernikahan:
-                                  emp.Status_Pernikahan || "Belum Menikah",
-                                Jumlah_Anak: Number(emp.Jumlah_Anak || 0),
+                                Status_Pernikahan: statusNikah,
+                                Jumlah_Anak:
+                                  statusNikah === "Belum Menikah"
+                                    ? 0
+                                    : Number(emp.Jumlah_Anak || 0),
                                 fotoBase64: "",
                               });
                               setShowKaryawanModal(true);
@@ -1681,12 +1690,17 @@ export default function HotelHRApp() {
                   </label>
                   <select
                     value={formKaryawan.Status_Pernikahan}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const newStatus = e.target.value;
                       setFormKaryawan({
                         ...formKaryawan,
-                        Status_Pernikahan: e.target.value,
-                      })
-                    }
+                        Status_Pernikahan: newStatus,
+                        Jumlah_Anak:
+                          newStatus === "Belum Menikah"
+                            ? 0
+                            : formKaryawan.Jumlah_Anak,
+                      });
+                    }}
                     className="w-full border rounded-xl px-3 py-2 text-sm bg-white"
                   >
                     {STATUS_PERNIKAHAN_LIST.map((sp) => (
@@ -1697,22 +1711,31 @@ export default function HotelHRApp() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">
+                  <label
+                    className={`text-xs font-semibold ${
+                      isBelumMenikah ? "text-slate-400" : "text-slate-600"
+                    }`}
+                  >
                     Jumlah Anak
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={20}
-                    required
-                    value={formKaryawan.Jumlah_Anak}
+                    disabled={isBelumMenikah}
+                    required={!isBelumMenikah}
+                    value={isBelumMenikah ? 0 : formKaryawan.Jumlah_Anak}
                     onChange={(e) =>
                       setFormKaryawan({
                         ...formKaryawan,
                         Jumlah_Anak: Number(e.target.value),
                       })
                     }
-                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white font-semibold"
+                    className={`w-full border rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                      isBelumMenikah
+                        ? "bg-slate-200/70 text-slate-400 border-slate-200 cursor-not-allowed"
+                        : "bg-white text-slate-800 border-slate-300"
+                    }`}
                   />
                 </div>
               </div>
