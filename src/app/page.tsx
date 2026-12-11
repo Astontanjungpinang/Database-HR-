@@ -64,6 +64,16 @@ const STATUS_PERNIKAHAN_LIST = [
   "Cerai Mati",
 ];
 
+// Helper: Menghitung batas tanggal paling lama (10 hari ke belakang dari hari ini)
+const getMinBackdateStr = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - 10);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+};
+
 export default function HotelHRApp() {
   const [user, setUser] = useState<any>(null);
   const [idInput, setIdInput] = useState("");
@@ -127,6 +137,8 @@ export default function HotelHRApp() {
   });
 
   const isAdmin = user && String(user.Role).toUpperCase() === "HR";
+  const minBackdate = getMinBackdateStr();
+  const hasSaldoDP = user && Number(user.Sisa_DP || 0) > 0;
 
   // Cek apakah Staff berhak klaim DP (PKWTT / PKWT)
   const canClaimDP =
@@ -311,6 +323,19 @@ export default function HotelHRApp() {
 
   const handleAjukanCuti = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Validasi saldo DP jika memilih menggunakan Saldo DP
+    if (formCuti.Jenis_Cuti === "Day Off Payment (DP)" && !hasSaldoDP) {
+      alert("Saldo DP (Day Payment Off) Anda saat ini 0 hari sehingga tidak dapat diajukan.");
+      return;
+    }
+
+    // Validasi maksimal backdate 10 hari ke belakang
+    if (formCuti.Tanggal_Mulai < minBackdate || formCuti.Tanggal_Selesai < minBackdate) {
+      alert(`Tanggal pengajuan maksimal mundur (backdate) 10 hari ke belakang (${minBackdate}).`);
+      return;
+    }
+
     setLoading(true);
     const durasiBulat = Math.max(1, Math.round(Number(formCuti.Jumlah_Hari) || 1));
     const res = await callApi({
@@ -405,7 +430,7 @@ export default function HotelHRApp() {
             </div>
             <h1 className="text-xl font-bold tracking-wide">HOSPITALITY HR PORTAL</h1>
             <p className="text-amber-100 text-xs mt-1">
-              Sistem Database Karyawan, Cuti Tahunan & Day Off Payment
+              Sistem Database Karyawan, Cuti Tahunan & Day Payment Off
             </p>
           </div>
 
@@ -573,7 +598,7 @@ export default function HotelHRApp() {
                 <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4 flex flex-col justify-between">
                   <div className="flex items-center justify-between text-amber-700">
                     <span className="text-[11px] font-bold uppercase tracking-wider">
-                      Day Off (DP)
+                      Saldo DP (Day Payment Off)
                     </span>
                     <Sparkles className="w-4 h-4 opacity-80" />
                   </div>
@@ -596,7 +621,7 @@ export default function HotelHRApp() {
               <div className="bg-amber-50/90 border-t border-amber-200/70 px-6 py-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  Masa Berlaku DP Anda:
+                  Masa Berlaku Saldo DP Anda:
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {dpDetails.map((dp) => (
@@ -662,11 +687,11 @@ export default function HotelHRApp() {
                 <h3 className="text-lg font-bold text-slate-900">
                   {isKlaimDP
                     ? "Formulir Klaim Saldo DP (Masuk Hari Libur)"
-                    : "Formulir Pengajuan Cuti / Pemakaian DP"}
+                    : "Formulir Pengajuan Cuti / Saldo DP"}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {isKlaimDP
-                    ? "Ajukan klaim setelah masuk kerja pada Public Holiday / hari libur untuk mendapatkan saldo DP."
+                    ? "Ajukan klaim setelah masuk kerja pada Public Holiday / hari libur untuk mendapatkan Saldo DP."
                     : "Tentukan tanggal libur/cuti dan alasan pengajuan sebelum mengirim ke HRD."}
                 </p>
               </div>
@@ -687,8 +712,13 @@ export default function HotelHRApp() {
                       <option value="Cuti Tahunan">
                         Cuti Tahunan (Saldo: {user.Sisa_Cuti_Tahunan} Hari)
                       </option>
-                      <option value="Day Off Payment (DP)">
-                        Gunakan Saldo DP / Extra Off (Saldo: {user.Sisa_DP} Hari)
+                      <option
+                        value="Day Off Payment (DP)"
+                        disabled={!hasSaldoDP}
+                      >
+                        {hasSaldoDP
+                          ? `Saldo DP (Day Payment Off) (Saldo: ${user.Sisa_DP} Hari)`
+                          : "Saldo DP (Day Payment Off) (Saldo: 0 Hari - Tidak Dapat Dipilih)"}
                       </option>
                       <option value="Cuti Sakit">Cuti Sakit (Wajib Surat Dokter)</option>
                       <option value="Cuti Khusus">Cuti Khusus (Menikah / Kedukaan)</option>
@@ -710,7 +740,7 @@ export default function HotelHRApp() {
                     <div>
                       <p className="font-bold">Info Klaim Saldo DP ({user.Status_Karyawan})</p>
                       <p className="text-teal-800 mt-0.5">
-                        Isi tanggal saat Anda masuk bekerja di hari libur. Setelah diverifikasi & di-<strong>Approve</strong> oleh tim HR, saldo DP otomatis bertambah di dashboard Anda (berlaku 3 bulan).
+                        Isi tanggal saat Anda masuk bekerja di hari libur. Setelah diverifikasi & di-<strong>Approve</strong> oleh tim HR, Saldo DP otomatis bertambah di dashboard Anda (berlaku 3 bulan).
                       </p>
                     </div>
                   </div>
@@ -724,12 +754,16 @@ export default function HotelHRApp() {
                     <input
                       type="date"
                       required
+                      min={minBackdate}
                       value={formCuti.Tanggal_Mulai}
                       onChange={(e) =>
                         setFormCuti({ ...formCuti, Tanggal_Mulai: e.target.value })
                       }
                       className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     />
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Maks. backdate 10 hari ({minBackdate})
+                    </p>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -738,6 +772,7 @@ export default function HotelHRApp() {
                     <input
                       type="date"
                       required
+                      min={formCuti.Tanggal_Mulai || minBackdate}
                       value={formCuti.Tanggal_Selesai}
                       onChange={(e) =>
                         setFormCuti({ ...formCuti, Tanggal_Selesai: e.target.value })
@@ -847,7 +882,7 @@ export default function HotelHRApp() {
                   Status Pengajuan Cuti & Klaim DP
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Pantau persetujuan pengajuan cuti maupun klaim saldo DP Anda secara real-time.
+                  Pantau persetujuan pengajuan cuti maupun klaim Saldo DP Anda secara real-time.
                 </p>
               </div>
 
@@ -863,6 +898,10 @@ export default function HotelHRApp() {
                   {pengajuanList.map((item) => {
                     const itemIsClaim =
                       item.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
+                    const labelJenis =
+                      item.Jenis_Cuti === "Day Off Payment (DP)"
+                        ? "Saldo DP (Day Payment Off)"
+                        : item.Jenis_Cuti;
                     return (
                       <div
                         key={item.ID_Pengajuan}
@@ -871,7 +910,7 @@ export default function HotelHRApp() {
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-sm text-slate-900">
-                              {item.Jenis_Cuti}
+                              {labelJenis}
                             </span>
                             <span
                               className={`text-xs px-2.5 py-0.5 rounded-md font-semibold ${
@@ -925,7 +964,7 @@ export default function HotelHRApp() {
             <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 md:p-8 max-w-3xl mx-auto">
               <div className="mb-5">
                 <h3 className="text-lg font-bold text-slate-900">
-                  Riwayat Mutasi Cuti & Day Off
+                  Riwayat Mutasi Cuti & Saldo DP
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Catatan penambahan bulanan, klaim DP disetujui, pemakaian cuti, dan DP kedaluwarsa.
@@ -1123,7 +1162,7 @@ export default function HotelHRApp() {
                       <th className="p-3.5">Departemen & Jabatan</th>
                       <th className="p-3.5">Info Personal & Hotel</th>
                       <th className="p-3.5 text-center">Cuti Tahunan</th>
-                      <th className="p-3.5 text-center">Day Off (DP)</th>
+                      <th className="p-3.5 text-center">Saldo DP</th>
                       <th className="p-3.5 text-right">Aksi HR</th>
                     </tr>
                   </thead>
@@ -1264,6 +1303,10 @@ export default function HotelHRApp() {
                   {pengajuanList.map((req) => {
                     const reqIsClaim =
                       req.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
+                    const labelReq =
+                      req.Jenis_Cuti === "Day Off Payment (DP)"
+                        ? "Saldo DP (Day Payment Off)"
+                        : req.Jenis_Cuti;
                     return (
                       <div
                         key={req.ID_Pengajuan}
@@ -1288,7 +1331,7 @@ export default function HotelHRApp() {
                             >
                               {reqIsClaim
                                 ? `+KLAIM SALDO DP (+${req.Jumlah_Hari} Hari)`
-                                : `${req.Jenis_Cuti} (${req.Jumlah_Hari} Hari)`}
+                                : `${labelReq} (${req.Jumlah_Hari} Hari)`}
                             </span>
                           </div>
                           <p className="text-xs text-slate-600 mt-1">
@@ -1827,7 +1870,7 @@ export default function HotelHRApp() {
                   }
                   className="w-full border rounded-xl px-3 py-2 text-sm"
                 >
-                  <option value="DP">Day Off Payment (DP — Berlaku 3 Bulan)</option>
+                  <option value="DP">Saldo DP (Day Payment Off — Berlaku 3 Bulan)</option>
                   <option value="CUTI">Cuti Tahunan</option>
                 </select>
               </div>
