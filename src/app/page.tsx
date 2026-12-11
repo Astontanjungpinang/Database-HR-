@@ -19,6 +19,8 @@ import {
   Sparkles,
   RefreshCw,
   AlertTriangle,
+  Lock,
+  ShieldCheck,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_GSHEET_URL || "";
@@ -55,7 +57,7 @@ export default function HotelHRApp() {
   const [pengajuanList, setPengajuanList] = useState<any[]>([]);
   const [logList, setLogList] = useState<any[]>([]);
   const [dpDetails, setDpDetails] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState("karyawan");
+  const [activeTab, setActiveTab] = useState("staff_home");
   const [filterDept, setFilterDept] = useState("ALL");
 
   // Modal & Form States
@@ -101,6 +103,8 @@ export default function HotelHRApp() {
     Keterangan: "Masuk Public Holiday / Extra Off",
   });
 
+  const isAdmin = user && String(user.Role).toUpperCase() === "HR";
+
   const callApi = async (payload: any) => {
     if (!API_URL) {
       alert("NEXT_PUBLIC_GSHEET_URL belum diatur di Environment Variables!");
@@ -136,7 +140,8 @@ export default function HotelHRApp() {
       });
       if (res.success) {
         setUser(res.user);
-        setActiveTab(res.user.Role === "HR" ? "karyawan" : "staff_home");
+        const roleIsAdmin = String(res.user.Role).toUpperCase() === "HR";
+        setActiveTab(roleIsAdmin ? "karyawan" : "staff_home");
         await loadDashboard(res.user.ID_Karyawan, res.user.Role);
       } else {
         setErrorMsg(res.message || "Gagal login");
@@ -159,13 +164,25 @@ export default function HotelHRApp() {
       setPengajuanList(res.pengajuan || []);
       setLogList(res.logs || []);
       setDpDetails(res.dpDetails || []);
-      if (role === "HR") {
+      if (String(res.currentUser.Role).toUpperCase() === "HR") {
         setKaryawanList(res.karyawan || []);
       } else {
+        setKaryawanList([]);
         setRekanDept(res.rekanDepartemen || []);
       }
     }
     setLoading(false);
+  };
+
+  const generateNextId = () => {
+    const nums = karyawanList
+      .map((k) => {
+        const match = String(k.ID_Karyawan).match(/(\d+)$/);
+        return match ? parseInt(match[1], 10) : 0;
+      })
+      .filter((n) => !isNaN(n));
+    const maxNum = nums.length > 0 ? Math.max(...nums) : 0;
+    return `HTL-${String(maxNum + 1).padStart(3, "0")}`;
   };
 
   const handleFotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -192,9 +209,11 @@ export default function HotelHRApp() {
 
   const handleSaveKaryawan = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) return;
     setLoading(true);
     const res = await callApi({
       action: "saveKaryawan",
+      requester_id: user.ID_Karyawan,
       data: { ...formKaryawan, isEdit: isEditMode },
     });
     if (res.success) {
@@ -208,11 +227,18 @@ export default function HotelHRApp() {
   };
 
   const handleDeleteKaryawan = async (idTarget: string, nama: string) => {
+    if (!isAdmin) return;
     if (!confirm(`Hapus data karyawan ${nama} (${idTarget})?`)) return;
     setLoading(true);
-    const res = await callApi({ action: "deleteKaryawan", id_karyawan: idTarget });
+    const res = await callApi({
+      action: "deleteKaryawan",
+      requester_id: user.ID_Karyawan,
+      id_karyawan: idTarget,
+    });
     if (res.success) {
       await loadDashboard(user.ID_Karyawan, user.Role);
+    } else {
+      alert(res.message);
     }
     setLoading(false);
   };
@@ -245,6 +271,7 @@ export default function HotelHRApp() {
   };
 
   const handleProsesCuti = async (idPengajuan: string, status: string) => {
+    if (!isAdmin) return;
     const catatan = prompt(
       status === "Approved"
         ? "Catatan HR (opsional, misal: Selamat berlibur):"
@@ -254,6 +281,7 @@ export default function HotelHRApp() {
     setLoading(true);
     const res = await callApi({
       action: "prosesCuti",
+      requester_id: user.ID_Karyawan,
       id_pengajuan: idPengajuan,
       status,
       catatan_hr: catatan,
@@ -269,20 +297,23 @@ export default function HotelHRApp() {
 
   const handleAdjustSaldo = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) return;
     setLoading(true);
     const res = await callApi({
       action: "adjustSaldo",
+      requester_id: user.ID_Karyawan,
       data: formSaldo,
     });
     if (res.success) {
       alert(res.message);
       setShowSaldoModal(false);
       await loadDashboard(user.ID_Karyawan, user.Role);
+    } else {
+      alert(res.message);
     }
     setLoading(false);
   };
 
-  // Hitung tanggal expired preview (+3 bulan) untuk modal HR
   const getPreviewExpired = (tglStr: string) => {
     if (!tglStr) return "-";
     const d = new Date(tglStr);
@@ -369,8 +400,16 @@ export default function HotelHRApp() {
               <h1 className="font-bold text-sm md:text-base leading-tight">
                 HOTEL HRIS PORTAL
               </h1>
-              <span className="text-xs text-amber-400 font-medium">
-                {user.Role === "HR" ? "Administrator HRD" : `Staff • ${user.Departemen}`}
+              <span className="text-xs text-amber-400 font-medium flex items-center gap-1">
+                {isAdmin ? (
+                  <>
+                    <ShieldCheck className="w-3.5 h-3.5" /> Administrator HRD (Full Access)
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-3 h-3" /> Akun Staff ({user.Departemen}) — Menu Admin Terkunci
+                  </>
+                )}
               </span>
             </div>
           </div>
@@ -384,7 +423,11 @@ export default function HotelHRApp() {
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
             <button
-              onClick={() => setUser(null)}
+              onClick={() => {
+                setUser(null);
+                setShowKaryawanModal(false);
+                setShowSaldoModal(false);
+              }}
               className="flex items-center gap-1.5 bg-red-600/90 hover:bg-red-600 px-3 py-1.5 rounded-lg text-xs font-medium"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -395,8 +438,42 @@ export default function HotelHRApp() {
       </header>
 
       <main className="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+        {/* ==================== MENU TERKUNCI UNTUK NON-ADMIN (STAFF) ==================== */}
+        {!isAdmin && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+            <button
+              onClick={() => setActiveTab("staff_home")}
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-white flex items-center gap-2"
+            >
+              <CalendarDays className="w-4 h-4" />
+              Portal Cuti & Saldo Saya
+            </button>
+
+            <button
+              type="button"
+              disabled
+              onClick={() => alert("Menu ini terkunci khusus untuk akun Admin / HR.")}
+              title="Terkunci: Hanya untuk akun Admin / HR"
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-200/70 text-slate-400 border border-slate-200 flex items-center gap-2 cursor-not-allowed select-none"
+            >
+              <Lock className="w-3.5 h-3.5 text-slate-400" />
+              Database & Tambah Karyawan
+            </button>
+
+            <button
+              type="button"
+              disabled
+              title="Terkunci: Hanya untuk akun Admin / HR"
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-200/70 text-slate-400 border border-slate-200 flex items-center gap-2 cursor-not-allowed select-none"
+            >
+              <Lock className="w-3.5 h-3.5 text-slate-400" />
+              Approval HR
+            </button>
+          </div>
+        )}
+
         {/* ==================== TAMPILAN KHUSUS STAFF ==================== */}
-        {user.Role !== "HR" && (
+        {!isAdmin && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4">
@@ -454,12 +531,11 @@ export default function HotelHRApp() {
                   <span className="text-sm ml-1.5 text-amber-100">Hari</span>
                 </div>
                 <p className="text-xs text-amber-100">
-                  Masa berlaku DP maksimal 3 bulan (otomatis hangus jika lewat)
+                  Masa berlaku DP maksimal 3 bulan
                 </p>
               </div>
             </div>
 
-            {/* Rincian Masa Berlaku DP Aktif Staff */}
             {dpDetails.length > 0 && (
               <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
                 <h3 className="text-xs font-bold uppercase text-amber-800 flex items-center gap-1.5 mb-2.5">
@@ -480,18 +556,15 @@ export default function HotelHRApp() {
                           Diperoleh: {dp.Tanggal_Dapat}
                         </p>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[10px] font-semibold uppercase text-red-600 bg-red-50 px-2 py-0.5 rounded">
-                          Exp: {dp.Tanggal_Expired}
-                        </span>
-                      </div>
+                      <span className="text-[10px] font-semibold uppercase text-red-600 bg-red-50 px-2 py-0.5 rounded">
+                        Exp: {dp.Tanggal_Expired}
+                      </span>
                     </div>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Form Pengajuan & Riwayat Status Staff */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                 <h3 className="font-bold text-slate-800 flex items-center gap-2 mb-4">
@@ -712,8 +785,8 @@ export default function HotelHRApp() {
           </>
         )}
 
-        {/* ==================== TAMPILAN KHUSUS HR ==================== */}
-        {user.Role === "HR" && (
+        {/* ==================== TAMPILAN KHUSUS ADMIN / HR ==================== */}
+        {isAdmin && (
           <>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -794,7 +867,6 @@ export default function HotelHRApp() {
               </button>
             </div>
 
-            {/* TAB 1: DATABASE KARYAWAN */}
             {activeTab === "karyawan" && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                 <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -815,7 +887,7 @@ export default function HotelHRApp() {
                     onClick={() => {
                       setIsEditMode(false);
                       setFormKaryawan({
-                        ID_Karyawan: `HTL-00${karyawanList.length + 1}`,
+                        ID_Karyawan: generateNextId(),
                         NIK_KTP: "",
                         Nama_Lengkap: "",
                         Departemen: "Front Office",
@@ -834,10 +906,10 @@ export default function HotelHRApp() {
                       });
                       setShowKaryawanModal(true);
                     }}
-                    className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 self-start"
+                    className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 self-start shadow-sm"
                   >
                     <Plus className="w-4 h-4" />
-                    Tambah Karyawan
+                    Tambah Karyawan Baru
                   </button>
                 </div>
 
@@ -869,9 +941,20 @@ export default function HotelHRApp() {
                                 className="w-11 h-11 rounded-full object-cover border border-slate-300"
                               />
                               <div>
-                                <p className="font-bold text-slate-800">
-                                  {emp.Nama_Lengkap}
-                                </p>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="font-bold text-slate-800">
+                                    {emp.Nama_Lengkap}
+                                  </p>
+                                  <span
+                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                      emp.Role === "HR"
+                                        ? "bg-indigo-100 text-indigo-700"
+                                        : "bg-slate-100 text-slate-600"
+                                    }`}
+                                  >
+                                    {emp.Role}
+                                  </span>
+                                </div>
                                 <p className="text-xs text-slate-500">
                                   {emp.ID_Karyawan} • PIN: {emp.PIN_Login}
                                 </p>
@@ -949,7 +1032,6 @@ export default function HotelHRApp() {
               </div>
             )}
 
-            {/* TAB 2: APPROVAL CUTI & DP */}
             {activeTab === "approval" && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
                 <h3 className="font-bold text-slate-800">
@@ -1025,7 +1107,6 @@ export default function HotelHRApp() {
               </div>
             )}
 
-            {/* TAB 3: MONITORING EXPIRED DP 3 BULAN */}
             {activeTab === "dp_batches" && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <h3 className="font-bold text-slate-800 mb-1">
@@ -1081,7 +1162,6 @@ export default function HotelHRApp() {
               </div>
             )}
 
-            {/* TAB 4: LOG MUTASI */}
             {activeTab === "logs" && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <h3 className="font-bold text-slate-800 mb-4">
@@ -1123,8 +1203,8 @@ export default function HotelHRApp() {
         )}
       </main>
 
-      {/* ==================== MODAL TAMBAH / EDIT KARYAWAN ==================== */}
-      {showKaryawanModal && (
+      {/* ==================== MODAL TAMBAH / EDIT KARYAWAN (KHUSUS ADMIN) ==================== */}
+      {isAdmin && showKaryawanModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 my-8">
             <h3 className="font-bold text-lg text-slate-800">
@@ -1162,7 +1242,7 @@ export default function HotelHRApp() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-slate-600">
-                    ID Karyawan
+                    ID Karyawan (Login)
                   </label>
                   <input
                     type="text"
@@ -1172,7 +1252,7 @@ export default function HotelHRApp() {
                     onChange={(e) =>
                       setFormKaryawan({ ...formKaryawan, ID_Karyawan: e.target.value })
                     }
-                    className="w-full border rounded-xl px-3 py-2 text-sm uppercase bg-slate-50"
+                    className="w-full border rounded-xl px-3 py-2 text-sm uppercase bg-slate-50 font-bold"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -1381,17 +1461,17 @@ export default function HotelHRApp() {
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-slate-700">
-                    Hak Akses
+                    Hak Akses Akun
                   </label>
                   <select
                     value={formKaryawan.Role}
                     onChange={(e) =>
                       setFormKaryawan({ ...formKaryawan, Role: e.target.value })
                     }
-                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white"
+                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white font-semibold"
                   >
-                    <option value="STAFF">STAFF</option>
-                    <option value="HR">HR</option>
+                    <option value="STAFF">STAFF (Menu Admin Terkunci)</option>
+                    <option value="HR">HR / ADMIN (Akses Penuh)</option>
                   </select>
                 </div>
               </div>
@@ -1409,7 +1489,7 @@ export default function HotelHRApp() {
                   disabled={loading}
                   className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold"
                 >
-                  {loading ? "Menyimpan..." : "Simpan Data"}
+                  {loading ? "Menyimpan..." : "Simpan Data Karyawan"}
                 </button>
               </div>
             </form>
@@ -1417,8 +1497,8 @@ export default function HotelHRApp() {
         </div>
       )}
 
-      {/* ==================== MODAL ADJUSTMENT SALDO DP / CUTI ==================== */}
-      {showSaldoModal && (
+      {/* ==================== MODAL ADJUSTMENT SALDO DP / CUTI (KHUSUS ADMIN) ==================== */}
+      {isAdmin && showSaldoModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
             <h3 className="font-bold text-lg text-slate-800">
