@@ -602,7 +602,7 @@ export default function HotelHRApp() {
                 </span>
               </div>
               <span className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-widest text-slate-400">
-                HRD • AUDIT RECORD
+              
               </span>
             </div>
 
