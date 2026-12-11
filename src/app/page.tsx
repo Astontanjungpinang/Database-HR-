@@ -27,10 +27,10 @@ const DEPARTEMEN_HOTEL = [
   "Front Office",
   "Housekeeping",
   "F&B Service",
-  "F&B Product (Kitchen)",
-  "Engineering & Maintenance",
+  "F&B Product",
+  "Engineering",
   "Sales & Marketing",
-  "Accounting & Purchasing",
+  "Accounting",
   "HR & Admin",
   "Security",
 ];
