@@ -39,6 +39,7 @@ const DEPARTEMEN_HOTEL = [
   "F&B Service",
   "F&B Product",
   "Engineering",
+  "Information Technology",
   "Sales & Marketing",
   "Accounting",
   "Human Resource",
@@ -592,6 +593,19 @@ export default function HotelHRApp() {
       {!isAdmin && (
         <main className="max-w-5xl mx-auto px-4 py-6 md:py-8 space-y-6">
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+            {/* Header Standar Audit Perhotelan di Atas Kiri */}
+            <div className="bg-slate-50/90 border-b border-slate-200/80 px-6 md:px-7 py-2.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-600" />
+                <span className="font-sans text-[11px] md:text-xs font-semibold uppercase tracking-[0.14em] text-slate-700">
+                  Employee Database Aston Tanjungpinang
+                </span>
+              </div>
+              <span className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-widest text-slate-400">
+                HRD • AUDIT RECORD
+              </span>
+            </div>
+
             <div className="p-6 md:p-7 flex flex-col lg:flex-row lg:items-start justify-between gap-6">
               {/* Identitas & Detail Staff */}
               <div className="flex flex-col sm:flex-row items-start gap-4">
