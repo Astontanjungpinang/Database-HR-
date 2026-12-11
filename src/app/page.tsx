@@ -27,13 +27,14 @@ const API_URL = process.env.NEXT_PUBLIC_GSHEET_URL || "";
 
 const DEPARTEMEN_HOTEL = [
   "Front Office",
+  "Admin & General",
   "Housekeeping",
   "F&B Service",
-  "F&B Product (Kitchen)",
-  "Engineering & Maintenance",
+  "F&B Product",
+  "Engineering",
   "Sales & Marketing",
-  "Accounting & Purchasing",
-  "HR & Admin",
+  "Accounting",
+  "Human Resource",
   "Security",
 ];
 
