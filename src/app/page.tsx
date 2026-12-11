@@ -23,6 +23,7 @@ import {
   CalendarPlus,
   Send,
   BadgeCheck,
+  Info,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_GSHEET_URL || "";
@@ -104,7 +105,7 @@ export default function HotelHRApp() {
     Jumlah_Anak: 0,
   });
 
-  // Form Pengajuan Cuti (Staff)
+  // Form Pengajuan Cuti / Klaim DP (Staff)
   const [formCuti, setFormCuti] = useState({
     Jenis_Cuti: "Cuti Tahunan",
     Tanggal_Mulai: "",
@@ -126,6 +127,21 @@ export default function HotelHRApp() {
   });
 
   const isAdmin = user && String(user.Role).toUpperCase() === "HR";
+
+  // Cek apakah Staff berhak klaim DP (PKWTT / PKWT)
+  const canClaimDP =
+    user &&
+    (() => {
+      const s = String(user.Status_Karyawan || "").toUpperCase();
+      return (
+        s.includes("PKWTT") ||
+        s.includes("PKWT") ||
+        s.includes("TETAP") ||
+        s.includes("KONTRAK")
+      );
+    })();
+
+  const isKlaimDP = formCuti.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
 
   const callApi = async (payload: any) => {
     if (!API_URL) {
@@ -302,7 +318,7 @@ export default function HotelHRApp() {
       data: {
         ...formCuti,
         Jumlah_Hari: durasiBulat,
-        PIC_Pengganti: formCuti.PIC_Pengganti || "-",
+        PIC_Pengganti: isKlaimDP ? "-" : formCuti.PIC_Pengganti || "-",
         ID_Karyawan: user.ID_Karyawan,
       },
     });
@@ -324,11 +340,14 @@ export default function HotelHRApp() {
     setLoading(false);
   };
 
-  const handleProsesCuti = async (idPengajuan: string, status: string) => {
+  const handleProsesCuti = async (idPengajuan: string, status: string, jenisCuti?: string) => {
     if (!isAdmin) return;
+    const isClaim = jenisCuti === "Klaim Saldo DP (Masuk Hari Libur)";
     const catatan = prompt(
       status === "Approved"
-        ? "Catatan HR (opsional, misal: Selamat berlibur):"
+        ? isClaim
+          ? "Catatan HR (opsional, misal: Verified masuk Public Holiday):"
+          : "Catatan HR (opsional, misal: Selamat berlibur):"
         : "Alasan penolakan pengajuan:"
     );
     if (catatan === null) return;
@@ -491,7 +510,7 @@ export default function HotelHRApp() {
         </div>
       </header>
 
-      {/* ==================== TAMPILAN KHUSUS STAFF (ELEGANT & SIMPLE) ==================== */}
+      {/* ==================== TAMPILAN KHUSUS STAFF ==================== */}
       {!isAdmin && (
         <main className="max-w-5xl mx-auto px-4 py-6 md:py-8 space-y-6">
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
@@ -604,7 +623,7 @@ export default function HotelHRApp() {
               }`}
             >
               <FileText className="w-4 h-4 text-amber-600" />
-              <span>Ajukan Cuti</span>
+              <span>Pengajuan & Klaim</span>
             </button>
 
             <button
@@ -641,10 +660,14 @@ export default function HotelHRApp() {
             <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 md:p-8 max-w-2xl mx-auto">
               <div className="mb-6">
                 <h3 className="text-lg font-bold text-slate-900">
-                  Formulir Pengajuan Cuti / Day Off
+                  {isKlaimDP
+                    ? "Formulir Klaim Saldo DP (Masuk Hari Libur)"
+                    : "Formulir Pengajuan Cuti / Pemakaian DP"}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Tentukan tanggal cuti dan alasan pengajuan sebelum mengirim ke HRD.
+                  {isKlaimDP
+                    ? "Ajukan klaim setelah masuk kerja pada Public Holiday / hari libur untuk mendapatkan saldo DP."
+                    : "Tentukan tanggal libur/cuti dan alasan pengajuan sebelum mengirim ke HRD."}
                 </p>
               </div>
 
@@ -658,21 +681,45 @@ export default function HotelHRApp() {
                     onChange={(e) =>
                       setFormCuti({ ...formCuti, Jenis_Cuti: e.target.value })
                     }
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none transition"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none transition font-medium"
                   >
-                    <option value="Cuti Tahunan">Cuti Tahunan (Saldo: {user.Sisa_Cuti_Tahunan} Hari)</option>
-                    <option value="Day Off Payment (DP)">
-                      Day Off Payment / Extra Off (Saldo: {user.Sisa_DP} Hari)
-                    </option>
-                    <option value="Cuti Sakit">Cuti Sakit (Wajib Surat Dokter)</option>
-                    <option value="Cuti Khusus">Cuti Khusus (Menikah / Kedukaan)</option>
+                    <optgroup label="Pengajuan Libur / Cuti (Memotong Saldo)">
+                      <option value="Cuti Tahunan">
+                        Cuti Tahunan (Saldo: {user.Sisa_Cuti_Tahunan} Hari)
+                      </option>
+                      <option value="Day Off Payment (DP)">
+                        Gunakan Saldo DP / Extra Off (Saldo: {user.Sisa_DP} Hari)
+                      </option>
+                      <option value="Cuti Sakit">Cuti Sakit (Wajib Surat Dokter)</option>
+                      <option value="Cuti Khusus">Cuti Khusus (Menikah / Kedukaan)</option>
+                    </optgroup>
+
+                    {canClaimDP && (
+                      <optgroup label="Klaim Saldo DP (Menambah Saldo Setelah Approve HR)">
+                        <option value="Klaim Saldo DP (Masuk Hari Libur)">
+                          + Klaim Saldo DP (Masuk Hari Libur / Public Holiday)
+                        </option>
+                      </optgroup>
+                    )}
                   </select>
                 </div>
+
+                {isKlaimDP && (
+                  <div className="bg-teal-50 border border-teal-200 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs text-teal-900">
+                    <Info className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold">Info Klaim Saldo DP ({user.Status_Karyawan})</p>
+                      <p className="text-teal-800 mt-0.5">
+                        Isi tanggal saat Anda masuk bekerja di hari libur. Setelah diverifikasi & di-<strong>Approve</strong> oleh tim HR, saldo DP otomatis bertambah di dashboard Anda (berlaku 3 bulan).
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Tanggal Mulai
+                      {isKlaimDP ? "Tanggal Masuk Hari Libur (Mulai)" : "Tanggal Mulai"}
                     </label>
                     <input
                       type="date"
@@ -686,7 +733,7 @@ export default function HotelHRApp() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Tanggal Selesai
+                      {isKlaimDP ? "Tanggal Masuk Hari Libur (Selesai)" : "Tanggal Selesai"}
                     </label>
                     <input
                       type="date"
@@ -700,10 +747,10 @@ export default function HotelHRApp() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className={`grid grid-cols-1 ${isKlaimDP ? "" : "sm:grid-cols-2"} gap-4`}>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Durasi (Hari)
+                      {isKlaimDP ? "Jumlah Hari DP yang Diklaim" : "Durasi (Hari)"}
                     </label>
                     <input
                       type="number"
@@ -726,38 +773,45 @@ export default function HotelHRApp() {
                       className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50 font-bold text-slate-800"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Rekan Pengganti Shift <span className="text-slate-400 font-normal">(Opsional)</span>
-                    </label>
-                    <select
-                      value={formCuti.PIC_Pengganti}
-                      onChange={(e) =>
-                        setFormCuti({ ...formCuti, PIC_Pengganti: e.target.value })
-                      }
-                      className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                    >
-                      <option value="">-- Tidak Ada / Opsional --</option>
-                      {rekanDept.map((r) => (
-                        <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
-                          {r.Nama_Lengkap} ({r.Jabatan})
+
+                  {!isKlaimDP && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Rekan Pengganti Shift <span className="text-slate-400 font-normal">(Opsional)</span>
+                      </label>
+                      <select
+                        value={formCuti.PIC_Pengganti}
+                        onChange={(e) =>
+                          setFormCuti({ ...formCuti, PIC_Pengganti: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      >
+                        <option value="">-- Tidak Ada / Opsional --</option>
+                        {rekanDept.map((r) => (
+                          <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
+                            {r.Nama_Lengkap} ({r.Jabatan})
+                          </option>
+                        ))}
+                        <option value="Arranged by Supervisor">
+                          Diatur Supervisor / MOD
                         </option>
-                      ))}
-                      <option value="Arranged by Supervisor">
-                        Diatur Supervisor / MOD
-                      </option>
-                    </select>
-                  </div>
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Alasan / Keterangan
+                    {isKlaimDP ? "Keterangan Hari Libur / Shift Masuk" : "Alasan / Keterangan"}
                   </label>
                   <textarea
                     rows={3}
                     required
-                    placeholder="Contoh: Keperluan keluarga di luar kota..."
+                    placeholder={
+                      isKlaimDP
+                        ? "Contoh: Masuk full shift pada Public Holiday Hari Raya / Natal..."
+                        : "Contoh: Keperluan keluarga di luar kota..."
+                    }
                     value={formCuti.Alasan}
                     onChange={(e) =>
                       setFormCuti({ ...formCuti, Alasan: e.target.value })
@@ -769,10 +823,18 @@ export default function HotelHRApp() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-slate-900 hover:bg-amber-600 text-white font-semibold py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                  className={`w-full text-white font-semibold py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 ${
+                    isKlaimDP
+                      ? "bg-teal-600 hover:bg-teal-700"
+                      : "bg-slate-900 hover:bg-amber-600"
+                  }`}
                 >
                   <Send className="w-4 h-4" />
-                  {loading ? "Mengirim Pengajuan..." : "Kirim Pengajuan ke HRD"}
+                  {loading
+                    ? "Mengirim..."
+                    : isKlaimDP
+                    ? "Ajukan Klaim Saldo DP ke HR"
+                    : "Kirim Pengajuan ke HRD"}
                 </button>
               </form>
             </div>
@@ -782,10 +844,10 @@ export default function HotelHRApp() {
             <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 md:p-8 max-w-3xl mx-auto">
               <div className="mb-5">
                 <h3 className="text-lg font-bold text-slate-900">
-                  Status Pengajuan Cuti & DP
+                  Status Pengajuan Cuti & Klaim DP
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Pantau persetujuan pengajuan Anda secara real-time.
+                  Pantau persetujuan pengajuan cuti maupun klaim saldo DP Anda secara real-time.
                 </p>
               </div>
 
@@ -793,55 +855,67 @@ export default function HotelHRApp() {
                 <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
                   <Clock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                   <p className="text-sm font-medium text-slate-500">
-                    Belum ada pengajuan cuti atau DP.
+                    Belum ada pengajuan cuti atau klaim DP.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {pengajuanList.map((item) => (
-                    <div
-                      key={item.ID_Pengajuan}
-                      className="p-4 rounded-2xl border border-slate-200 hover:border-slate-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-sm text-slate-900">
-                            {item.Jenis_Cuti}
-                          </span>
-                          <span className="text-xs bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-md font-semibold">
-                            {item.Jumlah_Hari} Hari
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600">
-                          {item.Tanggal_Mulai} s/d {item.Tanggal_Selesai}
-                          {item.PIC_Pengganti && item.PIC_Pengganti !== "-" && (
-                            <>
-                              {" "}• Pengganti:{" "}
-                              <strong className="text-slate-800">{item.PIC_Pengganti}</strong>
-                            </>
-                          )}
-                        </p>
-                        <p className="text-xs text-slate-500">"{item.Alasan}"</p>
-                        {item.Catatan_HR && item.Catatan_HR !== "-" && (
-                          <p className="text-xs text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg inline-block mt-1">
-                            Catatan HR: <strong>{item.Catatan_HR}</strong>
-                          </p>
-                        )}
-                      </div>
-
-                      <span
-                        className={`text-xs font-bold px-3.5 py-1.5 rounded-full self-start sm:self-center shrink-0 ${
-                          item.Status === "Approved"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : item.Status === "Rejected"
-                            ? "bg-red-100 text-red-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
+                  {pengajuanList.map((item) => {
+                    const itemIsClaim =
+                      item.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
+                    return (
+                      <div
+                        key={item.ID_Pengajuan}
+                        className="p-4 rounded-2xl border border-slate-200 hover:border-slate-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        {item.Status}
-                      </span>
-                    </div>
-                  ))}
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sm text-slate-900">
+                              {item.Jenis_Cuti}
+                            </span>
+                            <span
+                              className={`text-xs px-2.5 py-0.5 rounded-md font-semibold ${
+                                itemIsClaim
+                                  ? "bg-teal-100 text-teal-800"
+                                  : "bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {itemIsClaim
+                                ? `+${item.Jumlah_Hari} Hari DP`
+                                : `${item.Jumlah_Hari} Hari`}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600">
+                            {item.Tanggal_Mulai} s/d {item.Tanggal_Selesai}
+                            {item.PIC_Pengganti && item.PIC_Pengganti !== "-" && (
+                              <>
+                                {" "}• Pengganti:{" "}
+                                <strong className="text-slate-800">{item.PIC_Pengganti}</strong>
+                              </>
+                            )}
+                          </p>
+                          <p className="text-xs text-slate-500">"{item.Alasan}"</p>
+                          {item.Catatan_HR && item.Catatan_HR !== "-" && (
+                            <p className="text-xs text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg inline-block mt-1">
+                              Catatan HR: <strong>{item.Catatan_HR}</strong>
+                            </p>
+                          )}
+                        </div>
+
+                        <span
+                          className={`text-xs font-bold px-3.5 py-1.5 rounded-full self-start sm:self-center shrink-0 ${
+                            item.Status === "Approved"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : item.Status === "Rejected"
+                              ? "bg-red-100 text-red-700"
+                              : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          {item.Status}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -854,7 +928,7 @@ export default function HotelHRApp() {
                   Riwayat Mutasi Cuti & Day Off
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Catatan penambahan bulanan, extra off, pemakaian cuti, dan DP kedaluwarsa.
+                  Catatan penambahan bulanan, klaim DP disetujui, pemakaian cuti, dan DP kedaluwarsa.
                 </p>
               </div>
 
@@ -909,7 +983,7 @@ export default function HotelHRApp() {
               </p>
             </div>
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-              <p className="text-xs text-slate-500">Pengajuan Menunggu</p>
+              <p className="text-xs text-slate-500">Pengajuan & Klaim Menunggu</p>
               <p className="text-2xl font-extrabold text-amber-600 mt-1">
                 {pendingCount}
               </p>
@@ -949,7 +1023,7 @@ export default function HotelHRApp() {
               }`}
             >
               <UserCheck className="w-4 h-4" />
-              Approval Cuti & DP
+              Approval Cuti & Klaim DP
               {pendingCount > 0 && (
                 <span className="bg-amber-500 text-slate-900 text-xs px-2 py-0.5 rounded-full font-bold">
                   {pendingCount}
@@ -1181,73 +1255,103 @@ export default function HotelHRApp() {
           {activeTab === "approval" && (
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
               <h3 className="font-bold text-slate-800">
-                Daftar Pengajuan Cuti & Day Off Payment
+                Daftar Pengajuan Cuti & Klaim Saldo DP
               </h3>
               {pengajuanList.length === 0 ? (
                 <p className="text-sm text-slate-400">Belum ada pengajuan masuk.</p>
               ) : (
                 <div className="space-y-3">
-                  {pengajuanList.map((req) => (
-                    <div
-                      key={req.ID_Pengajuan}
-                      className="p-4 border border-slate-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-slate-800">{req.Nama}</span>
-                          <span className="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600">
-                            {req.Departemen}
-                          </span>
-                          <span className="text-xs bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded">
-                            {req.Jenis_Cuti} ({req.Jumlah_Hari} Hari)
-                          </span>
+                  {pengajuanList.map((req) => {
+                    const reqIsClaim =
+                      req.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
+                    return (
+                      <div
+                        key={req.ID_Pengajuan}
+                        className={`p-4 border rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                          reqIsClaim
+                            ? "border-teal-200 bg-teal-50/30"
+                            : "border-slate-200"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-slate-800">{req.Nama}</span>
+                            <span className="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600">
+                              {req.Departemen}
+                            </span>
+                            <span
+                              className={`text-xs font-semibold px-2.5 py-0.5 rounded ${
+                                reqIsClaim
+                                  ? "bg-teal-600 text-white"
+                                  : "bg-amber-100 text-amber-800"
+                              }`}
+                            >
+                              {reqIsClaim
+                                ? `+KLAIM SALDO DP (+${req.Jumlah_Hari} Hari)`
+                                : `${req.Jenis_Cuti} (${req.Jumlah_Hari} Hari)`}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 mt-1">
+                            {reqIsClaim ? "Tanggal Masuk Libur:" : "Tanggal:"}{" "}
+                            <strong>{req.Tanggal_Mulai}</strong> s/d{" "}
+                            <strong>{req.Tanggal_Selesai}</strong>
+                            {!reqIsClaim && (
+                              <>
+                                {" "} | Pengganti Shift:{" "}
+                                <strong>{req.PIC_Pengganti || "-"}</strong>
+                              </>
+                            )}
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Keterangan: {req.Alasan}
+                          </p>
                         </div>
-                        <p className="text-xs text-slate-600 mt-1">
-                          Tanggal: <strong>{req.Tanggal_Mulai}</strong> s/d{" "}
-                          <strong>{req.Tanggal_Selesai}</strong> | Pengganti Shift:{" "}
-                          <strong>{req.PIC_Pengganti || "-"}</strong>
-                        </p>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Alasan: {req.Alasan}
-                        </p>
-                      </div>
 
-                      <div className="flex items-center gap-2">
-                        {req.Status === "Pending" ? (
-                          <>
-                            <button
-                              onClick={() =>
-                                handleProsesCuti(req.ID_Pengajuan, "Approved")
-                              }
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
+                        <div className="flex items-center gap-2">
+                          {req.Status === "Pending" ? (
+                            <>
+                              <button
+                                onClick={() =>
+                                  handleProsesCuti(
+                                    req.ID_Pengajuan,
+                                    "Approved",
+                                    req.Jenis_Cuti
+                                  )
+                                }
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                                {reqIsClaim ? "Approve (+Saldo DP)" : "Approve"}
+                              </button>
+                              <button
+                                onClick={() =>
+                                  handleProsesCuti(
+                                    req.ID_Pengajuan,
+                                    "Rejected",
+                                    req.Jenis_Cuti
+                                  )
+                                }
+                                className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
+                              >
+                                <XCircle className="w-4 h-4" />
+                                Reject
+                              </button>
+                            </>
+                          ) : (
+                            <span
+                              className={`text-xs font-bold px-3 py-1 rounded-full ${
+                                req.Status === "Approved"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : "bg-red-100 text-red-700"
+                              }`}
                             >
-                              <CheckCircle2 className="w-4 h-4" />
-                              Approve
-                            </button>
-                            <button
-                              onClick={() =>
-                                handleProsesCuti(req.ID_Pengajuan, "Rejected")
-                              }
-                              className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
-                            >
-                              <XCircle className="w-4 h-4" />
-                              Reject
-                            </button>
-                          </>
-                        ) : (
-                          <span
-                            className={`text-xs font-bold px-3 py-1 rounded-full ${
-                              req.Status === "Approved"
-                                ? "bg-emerald-100 text-emerald-700"
-                                : "bg-red-100 text-red-700"
-                            }`}
-                          >
-                            {req.Status}
-                          </span>
-                        )}
+                              {req.Status}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
