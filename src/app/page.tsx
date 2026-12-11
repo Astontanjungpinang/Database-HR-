@@ -1,0 +1,1397 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import {
+  Users,
+  CalendarDays,
+  Clock,
+  LogOut,
+  Plus,
+  CheckCircle2,
+  XCircle,
+  Camera,
+  Building2,
+  ShieldCheck,
+  History,
+  UserCheck,
+  Edit3,
+  Trash2,
+  FileText,
+  Sparkles,
+  RefreshCw,
+} from "lucide-react";
+
+const API_URL = process.env.NEXT_PUBLIC_GSHEET_URL || "";
+
+const DEPARTEMEN_HOTEL = [
+  "Front Office",
+  "Housekeeping",
+  "F&B Service",
+  "F&B Product (Kitchen)",
+  "Engineering & Maintenance",
+  "Sales & Marketing",
+  "Accounting & Purchasing",
+  "HR & Admin",
+  "Security",
+];
+
+const STATUS_KARYAWAN_LIST = [
+  "PKWTT (Tetap)",
+  "PKWT (Kontrak)",
+  "Daily Worker (Casual)",
+  "Trainee / Magang",
+];
+
+export default function HotelHRApp() {
+  const [user, setUser] = useState<any>(null);
+  const [idInput, setIdInput] = useState("");
+  const [pinInput, setPinInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  // Data States
+  const [karyawanList, setKaryawanList] = useState<any[]>([]);
+  const [rekanDept, setRekanDept] = useState<any[]>([]);
+  const [pengajuanList, setPengajuanList] = useState<any[]>([]);
+  const [logList, setLogList] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState("overview");
+  const [filterDept, setFilterDept] = useState("ALL");
+
+  // Modal & Form States
+  const [showKaryawanModal, setShowKaryawanModal] = useState(false);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [formKaryawan, setFormKaryawan] = useState({
+    ID_Karyawan: "",
+    NIK_KTP: "",
+    Nama_Lengkap: "",
+    Departemen: "Front Office",
+    Jabatan: "",
+    Status_Karyawan: "PKWT (Kontrak)",
+    Tanggal_Join: "",
+    No_HP_Darurat: "",
+    Ukuran_Seragam: "L",
+    Sertifikat_Khusus: "",
+    PIN_Login: "123456",
+    Role: "STAFF",
+    Sisa_Cuti_Tahunan: 12,
+    Sisa_DP: 0,
+    Link_Foto: "",
+    fotoBase64: "",
+  });
+
+  // Form Pengajuan Cuti (Staff)
+  const [formCuti, setFormCuti] = useState({
+    Jenis_Cuti: "Cuti Tahunan",
+    Tanggal_Mulai: "",
+    Tanggal_Selesai: "",
+    Jumlah_Hari: 1,
+    PIC_Pengganti: "",
+    Alasan: "",
+  });
+
+  // Modal Adjustment Saldo DP/Cuti (HR)
+  const [showSaldoModal, setShowSaldoModal] = useState(false);
+  const [formSaldo, setFormSaldo] = useState({
+    ID_Karyawan: "",
+    Nama_Lengkap: "",
+    Jenis_Saldo: "DP",
+    Jumlah: 1,
+    Keterangan: "Masuk Public Holiday / Extra Off",
+  });
+
+  // Helper Call Apps Script
+  const callApi = async (payload: any) => {
+    if (!API_URL) {
+      alert("NEXT_PUBLIC_GSHEET_URL belum diatur di Environment Variables!");
+      return { success: false };
+    }
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  };
+
+  // Hitung otomatis jumlah hari cuti saat tanggal dipilih
+  useEffect(() => {
+    if (formCuti.Tanggal_Mulai && formCuti.Tanggal_Selesai) {
+      const start = new Date(formCuti.Tanggal_Mulai);
+      const end = new Date(formCuti.Tanggal_Selesai);
+      const diff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)) + 1;
+      if (diff > 0) {
+        setFormCuti((prev) => ({ ...prev, Jumlah_Hari: diff }));
+      }
+    }
+  }, [formCuti.Tanggal_Mulai, formCuti.Tanggal_Selesai]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg("");
+    try {
+      const res = await callApi({
+        action: "login",
+        id_karyawan: idInput,
+        pin: pinInput,
+      });
+      if (res.success) {
+        setUser(res.user);
+        setActiveTab(res.user.Role === "HR" ? "karyawan" : "staff_home");
+        await loadDashboard(res.user.ID_Karyawan, res.user.Role);
+      } else {
+        setErrorMsg(res.message || "Gagal login");
+      }
+    } catch {
+      setErrorMsg("Terjadi kesalahan koneksi ke database.");
+    }
+    setLoading(false);
+  };
+
+  const loadDashboard = async (id: string, role: string) => {
+    setLoading(true);
+    const res = await callApi({
+      action: "getDashboardData",
+      id_karyawan: id,
+      role: role,
+    });
+    if (res.success) {
+      setUser(res.currentUser);
+      setPengajuanList(res.pengajuan || []);
+      setLogList(res.logs || []);
+      if (role === "HR") {
+        setKaryawanList(res.karyawan || []);
+      } else {
+        setRekanDept(res.rekanDepartemen || []);
+      }
+    }
+    setLoading(false);
+  };
+
+  // Kompres & Konversi Foto ke Base64 sebelum dikirim ke Drive
+  const handleFotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const MAX_WIDTH = 450;
+        const scaleSize = MAX_WIDTH / img.width;
+        canvas.width = MAX_WIDTH;
+        canvas.height = img.height * scaleSize;
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressedBase64 = canvas.toDataURL("image/jpeg", 0.75);
+        setFormKaryawan((prev) => ({ ...prev, fotoBase64: compressedBase64 }));
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveKaryawan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    const res = await callApi({
+      action: "saveKaryawan",
+      data: { ...formKaryawan, isEdit: isEditMode },
+    });
+    if (res.success) {
+      alert(res.message);
+      setShowKaryawanModal(false);
+      await loadDashboard(user.ID_Karyawan, user.Role);
+    } else {
+      alert(res.message);
+    }
+    setLoading(false);
+  };
+
+  const handleDeleteKaryawan = async (idTarget: string, nama: string) => {
+    if (!confirm(`Hapus data karyawan ${nama} (${idTarget})?`)) return;
+    setLoading(true);
+    const res = await callApi({ action: "deleteKaryawan", id_karyawan: idTarget });
+    if (res.success) {
+      await loadDashboard(user.ID_Karyawan, user.Role);
+    }
+    setLoading(false);
+  };
+
+  const handleAjukanCuti = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    const res = await callApi({
+      action: "ajukanCuti",
+      data: {
+        ...formCuti,
+        ID_Karyawan: user.ID_Karyawan,
+      },
+    });
+    if (res.success) {
+      alert(res.message);
+      setFormCuti({
+        Jenis_Cuti: "Cuti Tahunan",
+        Tanggal_Mulai: "",
+        Tanggal_Selesai: "",
+        Jumlah_Hari: 1,
+        PIC_Pengganti: "",
+        Alasan: "",
+      });
+      await loadDashboard(user.ID_Karyawan, user.Role);
+    } else {
+      alert(res.message);
+    }
+    setLoading(false);
+  };
+
+  const handleProsesCuti = async (idPengajuan: string, status: string) => {
+    const catatan = prompt(
+      status === "Approved"
+        ? "Catatan HR (opsional, misal: Selamat berlibur):"
+        : "Alasan penolakan pengajuan:"
+    );
+    if (catatan === null) return;
+    setLoading(true);
+    const res = await callApi({
+      action: "prosesCuti",
+      id_pengajuan: idPengajuan,
+      status,
+      catatan_hr: catatan,
+    });
+    if (res.success) {
+      alert(res.message);
+      await loadDashboard(user.ID_Karyawan, user.Role);
+    } else {
+      alert(res.message);
+    }
+    setLoading(false);
+  };
+
+  const handleAdjustSaldo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    const res = await callApi({
+      action: "adjustSaldo",
+      data: formSaldo,
+    });
+    if (res.success) {
+      alert(res.message);
+      setShowSaldoModal(false);
+      await loadDashboard(user.ID_Karyawan, user.Role);
+    }
+    setLoading(false);
+  };
+
+  // ==================== HALAMAN LOGIN ====================
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-amber-950 p-4">
+        <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+          <div className="bg-amber-600 p-6 text-white text-center">
+            <div className="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-3">
+              <Building2 className="w-8 h-8 text-white" />
+            </div>
+            <h1 className="text-xl font-bold tracking-wide">HOSPITALITY HR PORTAL</h1>
+            <p className="text-amber-100 text-xs mt-1">
+              Sistem Database Karyawan, Cuti Tahunan & Day Off Payment
+            </p>
+          </div>
+
+          <form onSubmit={handleLogin} className="p-6 space-y-4">
+            {errorMsg && (
+              <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg border border-red-200">
+                {errorMsg}
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                ID Karyawan
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Contoh: HTL-001"
+                value={idInput}
+                onChange={(e) => setIdInput(e.target.value)}
+                className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:outline-none uppercase"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                PIN Akses
+              </label>
+              <input
+                type="password"
+                required
+                placeholder="••••••"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-3 rounded-xl transition shadow-md disabled:opacity-50"
+            >
+              {loading ? "Memverifikasi..." : "Masuk ke Portal"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const pendingCount = pengajuanList.filter((p) => p.Status === "Pending").length;
+  const filteredKaryawan =
+    filterDept === "ALL"
+      ? karyawanList
+      : karyawanList.filter((k) => k.Departemen === filterDept);
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* NAVBAR */}
+      <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="bg-amber-500 p-2 rounded-lg">
+              <Building2 className="w-5 h-5 text-slate-900" />
+            </div>
+            <div>
+              <h1 className="font-bold text-sm md:text-base leading-tight">
+                HOTEL HRIS PORTAL
+              </h1>
+              <span className="text-xs text-amber-400 font-medium">
+                {user.Role === "HR" ? "Administrator HRD" : `Staff • ${user.Departemen}`}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => loadDashboard(user.ID_Karyawan, user.Role)}
+              className="p-2 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800"
+              title="Refresh Data"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            </button>
+            <button
+              onClick={() => setUser(null)}
+              className="flex items-center gap-1.5 bg-red-600/90 hover:bg-red-600 px-3 py-1.5 rounded-lg text-xs font-medium"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Keluar
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+        {/* ==================== TAMPILAN KHUSUS STAFF ==================== */}
+        {user.Role !== "HR" && (
+          <>
+            {/* Kartu Profil & Saldo Cuti / DP */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4">
+                <img
+                  src={
+                    user.Link_Foto ||
+                    `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                      user.Nama_Lengkap
+                    )}&background=d97706&color=fff`
+                  }
+                  alt={user.Nama_Lengkap}
+                  className="w-16 h-16 rounded-full object-cover border-2 border-amber-500"
+                />
+                <div>
+                  <span className="text-xs font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
+                    {user.ID_Karyawan}
+                  </span>
+                  <h2 className="font-bold text-slate-800 text-lg mt-0.5">
+                    {user.Nama_Lengkap}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {user.Jabatan} • {user.Departemen}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Seragam: {user.Ukuran_Seragam} | Status: {user.Status_Karyawan}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs uppercase font-semibold tracking-wider text-emerald-100">
+                    Sisa Cuti Tahunan
+                  </span>
+                  <CalendarDays className="w-5 h-5 text-emerald-200" />
+                </div>
+                <div className="my-2">
+                  <span className="text-4xl font-extrabold">{user.Sisa_Cuti_Tahunan}</span>
+                  <span className="text-sm ml-1.5 text-emerald-100">Hari</span>
+                </div>
+                <p className="text-xs text-emerald-100">
+                  Dikelola & diperbarui oleh tim HRD
+                </p>
+              </div>
+
+              <div className="bg-gradient-to-br from-amber-500 to-orange-600 text-white p-5 rounded-2xl shadow-sm flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs uppercase font-semibold tracking-wider text-amber-100">
+                    Sisa Day Off Payment (DP)
+                  </span>
+                  <Sparkles className="w-5 h-5 text-amber-100" />
+                </div>
+                <div className="my-2">
+                  <span className="text-4xl font-extrabold">{user.Sisa_DP}</span>
+                  <span className="text-sm ml-1.5 text-amber-100">Hari</span>
+                </div>
+                <p className="text-xs text-amber-100">
+                  Saldo pengganti libur Public Holiday / Lembur
+                </p>
+              </div>
+            </div>
+
+            {/* Form Pengajuan & Riwayat Status Staff */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Form Ajukan Cuti / DP */}
+              <div className="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <h3 className="font-bold text-slate-800 flex items-center gap-2 mb-4">
+                  <FileText className="w-5 h-5 text-amber-600" />
+                  Form Pengajuan Cuti / DP
+                </h3>
+                <form onSubmit={handleAjukanCuti} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Jenis Pengajuan
+                    </label>
+                    <select
+                      value={formCuti.Jenis_Cuti}
+                      onChange={(e) =>
+                        setFormCuti({ ...formCuti, Jenis_Cuti: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                    >
+                      <option value="Cuti Tahunan">Cuti Tahunan</option>
+                      <option value="Day Off Payment (DP)">
+                        Day Off Payment (DP / Extra Off)
+                      </option>
+                      <option value="Cuti Sakit">Cuti Sakit (Wajib Surat Dokter)</option>
+                      <option value="Cuti Khusus">Cuti Khusus (Menikah/Duka)</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        Tanggal Mulai
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={formCuti.Tanggal_Mulai}
+                        onChange={(e) =>
+                          setFormCuti({ ...formCuti, Tanggal_Mulai: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        Tanggal Selesai
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={formCuti.Tanggal_Selesai}
+                        onChange={(e) =>
+                          setFormCuti({ ...formCuti, Tanggal_Selesai: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        Total Hari
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        value={formCuti.Jumlah_Hari}
+                        onChange={(e) =>
+                          setFormCuti({
+                            ...formCuti,
+                            Jumlah_Hari: Number(e.target.value),
+                          })
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-slate-50 font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        PIC Pengganti Shift
+                      </label>
+                      <select
+                        required
+                        value={formCuti.PIC_Pengganti}
+                        onChange={(e) =>
+                          setFormCuti({ ...formCuti, PIC_Pengganti: e.target.value })
+                        }
+                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                      >
+                        <option value="">-- Pilih Rekan --</option>
+                        {rekanDept.map((r) => (
+                          <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
+                            {r.Nama_Lengkap} ({r.Jabatan})
+                          </option>
+                        ))}
+                        <option value="Arranged by Supervisor">
+                          Diatur Supervisor / MOD
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Alasan / Keterangan
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      placeholder="Tuliskan alasan pengajuan..."
+                      value={formCuti.Alasan}
+                      onChange={(e) =>
+                        setFormCuti({ ...formCuti, Alasan: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2.5 rounded-xl transition"
+                  >
+                    {loading ? "Mengirim..." : "Kirim Pengajuan ke HR"}
+                  </button>
+                </form>
+              </div>
+
+              {/* Riwayat Pengajuan & Log Saldo */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                  <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-amber-600" />
+                    Status Pengajuan Saya
+                  </h3>
+                  <div className="space-y-3">
+                    {pengajuanList.length === 0 ? (
+                      <p className="text-sm text-slate-400">Belum ada riwayat pengajuan.</p>
+                    ) : (
+                      pengajuanList.map((item) => (
+                        <div
+                          key={item.ID_Pengajuan}
+                          className="p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-sm text-slate-800">
+                                {item.Jenis_Cuti}
+                              </span>
+                              <span className="text-xs bg-slate-100 px-2 py-0.5 rounded font-medium">
+                                {item.Jumlah_Hari} Hari
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {item.Tanggal_Mulai} s/d {item.Tanggal_Selesai} • Backup:{" "}
+                              <strong>{item.PIC_Pengganti}</strong>
+                            </p>
+                            {item.Catatan_HR && item.Catatan_HR !== "-" && (
+                              <p className="text-xs text-amber-700 mt-1 italic">
+                                Catatan HR: {item.Catatan_HR}
+                              </p>
+                            )}
+                          </div>
+                          <span
+                            className={`text-xs font-bold px-3 py-1 rounded-full self-start sm:self-center ${
+                              item.Status === "Approved"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : item.Status === "Rejected"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-amber-100 text-amber-700"
+                            }`}
+                          >
+                            {item.Status}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {/* Mutasi Saldo DP & Cuti */}
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                  <h3 className="font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <History className="w-5 h-5 text-slate-600" />
+                    Riwayat Mutasi Cuti & DP
+                  </h3>
+                  <div className="space-y-2 max-h-56 overflow-y-auto">
+                    {logList.length === 0 ? (
+                      <p className="text-sm text-slate-400">Belum ada riwayat mutasi.</p>
+                    ) : (
+                      logList.map((log, i) => (
+                        <div
+                          key={i}
+                          className="text-xs flex items-center justify-between py-2 border-b border-slate-100"
+                        >
+                          <div>
+                            <p className="font-semibold text-slate-700">
+                              {log.Tipe_Transaksi}
+                            </p>
+                            <p className="text-slate-400">
+                              {log.Tanggal} • {log.Keterangan_HR}
+                            </p>
+                          </div>
+                          <span
+                            className={`font-bold text-sm ${
+                              Number(log.Jumlah) >= 0
+                                ? "text-emerald-600"
+                                : "text-red-600"
+                            }`}
+                          >
+                            {Number(log.Jumlah) > 0 ? `+${log.Jumlah}` : log.Jumlah} Hari
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* ==================== TAMPILAN KHUSUS HR ==================== */}
+        {user.Role === "HR" && (
+          <>
+            {/* Ringkasan Statistik HR */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500">Total Karyawan Hotel</p>
+                <p className="text-2xl font-extrabold text-slate-800 mt-1">
+                  {karyawanList.length}
+                </p>
+              </div>
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500">Pengajuan Menunggu</p>
+                <p className="text-2xl font-extrabold text-amber-600 mt-1">
+                  {pendingCount}
+                </p>
+              </div>
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500">Total Saldo DP Beredar</p>
+                <p className="text-2xl font-extrabold text-teal-600 mt-1">
+                  {karyawanList.reduce((acc, k) => acc + Number(k.Sisa_DP || 0), 0)} Hari
+                </p>
+              </div>
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500">Departemen Aktif</p>
+                <p className="text-2xl font-extrabold text-indigo-600 mt-1">
+                  {new Set(karyawanList.map((k) => k.Departemen)).size}
+                </p>
+              </div>
+            </div>
+
+            {/* Navigasi Tab HR */}
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+              <button
+                onClick={() => setActiveTab("karyawan")}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
+                  activeTab === "karyawan"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-600 border border-slate-200"
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                Database Karyawan
+              </button>
+              <button
+                onClick={() => setActiveTab("approval")}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
+                  activeTab === "approval"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-600 border border-slate-200"
+                }`}
+              >
+                <UserCheck className="w-4 h-4" />
+                Approval Cuti & DP
+                {pendingCount > 0 && (
+                  <span className="bg-amber-500 text-slate-900 text-xs px-2 py-0.5 rounded-full font-bold">
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
+              <button
+                onClick={() => setActiveTab("logs")}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${
+                  activeTab === "logs"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-600 border border-slate-200"
+                }`}
+              >
+                <History className="w-4 h-4" />
+                Log Mutasi Cuti/DP
+              </button>
+            </div>
+
+            {/* TAB 1: DATABASE KARYAWAN */}
+            {activeTab === "karyawan" && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={filterDept}
+                      onChange={(e) => setFilterDept(e.target.value)}
+                      className="border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                    >
+                      <option value="ALL">Semua Departemen</option>
+                      {DEPARTEMEN_HOTEL.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setIsEditMode(false);
+                      setFormKaryawan({
+                        ID_Karyawan: `HTL-00${karyawanList.length + 1}`,
+                        NIK_KTP: "",
+                        Nama_Lengkap: "",
+                        Departemen: "Front Office",
+                        Jabatan: "",
+                        Status_Karyawan: "PKWT (Kontrak)",
+                        Tanggal_Join: new Date().toISOString().split("T")[0],
+                        No_HP_Darurat: "",
+                        Ukuran_Seragam: "L",
+                        Sertifikat_Khusus: "",
+                        PIN_Login: "123456",
+                        Role: "STAFF",
+                        Sisa_Cuti_Tahunan: 12,
+                        Sisa_DP: 0,
+                        Link_Foto: "",
+                        fotoBase64: "",
+                      });
+                      setShowKaryawanModal(true);
+                    }}
+                    className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 self-start"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Tambah Karyawan
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-600 text-xs uppercase">
+                        <th className="p-3.5">Karyawan</th>
+                        <th className="p-3.5">Departemen & Jabatan</th>
+                        <th className="p-3.5">Info Hotel</th>
+                        <th className="p-3.5 text-center">Cuti Tahunan</th>
+                        <th className="p-3.5 text-center">Day Off (DP)</th>
+                        <th className="p-3.5 text-right">Aksi HR</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 text-sm">
+                      {filteredKaryawan.map((emp) => (
+                        <tr key={emp.ID_Karyawan} className="hover:bg-slate-50">
+                          <td className="p-3.5">
+                            <div className="flex items-center gap-3">
+                              <img
+                                src={
+                                  emp.Link_Foto ||
+                                  `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                    emp.Nama_Lengkap
+                                  )}&background=0f172a&color=fff`
+                                }
+                                alt={emp.Nama_Lengkap}
+                                className="w-11 h-11 rounded-full object-cover border border-slate-300"
+                              />
+                              <div>
+                                <p className="font-bold text-slate-800">
+                                  {emp.Nama_Lengkap}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {emp.ID_Karyawan} • PIN: {emp.PIN_Login}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-3.5">
+                            <span className="font-semibold text-slate-700 block">
+                              {emp.Departemen}
+                            </span>
+                            <span className="text-xs text-slate-500">
+                              {emp.Jabatan} ({emp.Status_Karyawan})
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-xs text-slate-600">
+                            <p>Seragam: <strong>{emp.Ukuran_Seragam}</strong></p>
+                            <p>Darurat: {emp.No_HP_Darurat}</p>
+                            {emp.Sertifikat_Khusus && emp.Sertifikat_Khusus !== "-" && (
+                              <p className="text-amber-700 font-medium">
+                                Sertifikat: {emp.Sertifikat_Khusus}
+                              </p>
+                            )}
+                          </td>
+                          <td className="p-3.5 text-center">
+                            <span className="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-lg">
+                              {emp.Sisa_Cuti_Tahunan} Hari
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-center">
+                            <span className="bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-lg">
+                              {emp.Sisa_DP} Hari
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-right space-x-1.5">
+                            <button
+                              onClick={() => {
+                                setFormSaldo({
+                                  ID_Karyawan: emp.ID_Karyawan,
+                                  Nama_Lengkap: emp.Nama_Lengkap,
+                                  Jenis_Saldo: "DP",
+                                  Jumlah: 1,
+                                  Keterangan: "Extra Off / Masuk Public Holiday",
+                                });
+                                setShowSaldoModal(true);
+                              }}
+                              className="bg-teal-50 hover:bg-teal-100 text-teal-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
+                              title="Tambah/Kurangi Saldo DP atau Cuti"
+                            >
+                              + DP / Cuti
+                            </button>
+                            <button
+                              onClick={() => {
+                                setIsEditMode(true);
+                                setFormKaryawan({ ...emp, fotoBase64: "" });
+                                setShowKaryawanModal(true);
+                              }}
+                              className="p-1.5 text-slate-600 hover:bg-slate-200 rounded-lg inline-flex"
+                              title="Edit Data & Foto"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() =>
+                                handleDeleteKaryawan(emp.ID_Karyawan, emp.Nama_Lengkap)
+                              }
+                              className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg inline-flex"
+                              title="Hapus"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: APPROVAL CUTI & DP */}
+            {activeTab === "approval" && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+                <h3 className="font-bold text-slate-800">
+                  Daftar Pengajuan Cuti & Day Off Payment
+                </h3>
+                {pengajuanList.length === 0 ? (
+                  <p className="text-sm text-slate-400">Belum ada pengajuan masuk.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {pengajuanList.map((req) => (
+                      <div
+                        key={req.ID_Pengajuan}
+                        className="p-4 border border-slate-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-slate-800">{req.Nama}</span>
+                            <span className="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600">
+                              {req.Departemen}
+                            </span>
+                            <span className="text-xs bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded">
+                              {req.Jenis_Cuti} ({req.Jumlah_Hari} Hari)
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 mt-1">
+                            Tanggal: <strong>{req.Tanggal_Mulai}</strong> s/d{" "}
+                            <strong>{req.Tanggal_Selesai}</strong> | Pengganti Shift:{" "}
+                            <strong>{req.PIC_Pengganti}</strong>
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Alasan: {req.Alasan}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {req.Status === "Pending" ? (
+                            <>
+                              <button
+                                onClick={() =>
+                                  handleProsesCuti(req.ID_Pengajuan, "Approved")
+                                }
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                                Approve
+                              </button>
+                              <button
+                                onClick={() =>
+                                  handleProsesCuti(req.ID_Pengajuan, "Rejected")
+                                }
+                                className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1"
+                              >
+                                <XCircle className="w-4 h-4" />
+                                Reject
+                              </button>
+                            </>
+                          ) : (
+                            <span
+                              className={`text-xs font-bold px-3 py-1 rounded-full ${
+                                req.Status === "Approved"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : "bg-red-100 text-red-700"
+                              }`}
+                            >
+                              {req.Status}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 3: LOG MUTASI */}
+            {activeTab === "logs" && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h3 className="font-bold text-slate-800 mb-4">
+                  Riwayat Audit Penambahan & Pemotongan Cuti / DP
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="bg-slate-100 text-xs uppercase text-slate-600">
+                        <th className="p-3">Tanggal</th>
+                        <th className="p-3">Karyawan</th>
+                        <th className="p-3">Tipe Transaksi</th>
+                        <th className="p-3">Jumlah</th>
+                        <th className="p-3">Keterangan HR</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {logList.map((l, idx) => (
+                        <tr key={idx}>
+                          <td className="p-3 text-xs text-slate-500">{l.Tanggal}</td>
+                          <td className="p-3 font-semibold">{l.Nama}</td>
+                          <td className="p-3">{l.Tipe_Transaksi}</td>
+                          <td
+                            className={`p-3 font-bold ${
+                              Number(l.Jumlah) >= 0 ? "text-emerald-600" : "text-red-600"
+                            }`}
+                          >
+                            {Number(l.Jumlah) > 0 ? `+${l.Jumlah}` : l.Jumlah}
+                          </td>
+                          <td className="p-3 text-xs text-slate-600">{l.Keterangan_HR}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* ==================== MODAL TAMBAH / EDIT KARYAWAN ==================== */}
+      {showKaryawanModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 my-8">
+            <h3 className="font-bold text-lg text-slate-800">
+              {isEditMode ? "Edit Data Karyawan" : "Tambah Karyawan Hotel Baru"}
+            </h3>
+
+            <form onSubmit={handleSaveKaryawan} className="space-y-4">
+              {/* Upload Foto */}
+              <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <img
+                  src={
+                    formKaryawan.fotoBase64 ||
+                    formKaryawan.Link_Foto ||
+                    "https://ui-avatars.com/api/?name=Foto+Staff&background=cbd5e1&color=334155"
+                  }
+                  alt="Preview"
+                  className="w-16 h-16 rounded-full object-cover border"
+                />
+                <div>
+                  <label className="cursor-pointer bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg inline-flex items-center gap-2">
+                    <Camera className="w-4 h-4" />
+                    Upload Foto Karyawan
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFotoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Otomatis tersimpan ke folder Google Drive HRD.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    ID Karyawan
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    disabled={isEditMode}
+                    value={formKaryawan.ID_Karyawan}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, ID_Karyawan: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm uppercase bg-slate-50"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formKaryawan.Nama_Lengkap}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, Nama_Lengkap: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Departemen Hotel
+                  </label>
+                  <select
+                    value={formKaryawan.Departemen}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, Departemen: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  >
+                    {DEPARTEMEN_HOTEL.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Jabatan</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: GSA / Room Attendant / Commis"
+                    value={formKaryawan.Jabatan}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, Jabatan: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Status Kerja
+                  </label>
+                  <select
+                    value={formKaryawan.Status_Karyawan}
+                    onChange={(e) =>
+                      setFormKaryawan({
+                        ...formKaryawan,
+                        Status_Karyawan: e.target.value,
+                      })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  >
+                    {STATUS_KARYAWAN_LIST.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Tanggal Join
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={formKaryawan.Tanggal_Join}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, Tanggal_Join: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Ukuran Seragam
+                  </label>
+                  <select
+                    value={formKaryawan.Ukuran_Seragam}
+                    onChange={(e) =>
+                      setFormKaryawan({
+                        ...formKaryawan,
+                        Ukuran_Seragam: e.target.value,
+                      })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  >
+                    {["XS", "S", "M", "L", "XL", "XXL", "XXXL"].map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">NIK KTP</label>
+                  <input
+                    type="text"
+                    required
+                    value={formKaryawan.NIK_KTP}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, NIK_KTP: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    No HP Darurat
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formKaryawan.No_HP_Darurat}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, No_HP_Darurat: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Sertifikat (Food/KTA/dll)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Opsional"
+                    value={formKaryawan.Sertifikat_Khusus}
+                    onChange={(e) =>
+                      setFormKaryawan({
+                        ...formKaryawan,
+                        Sertifikat_Khusus: e.target.value,
+                      })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-amber-50/70 p-3 rounded-xl border border-amber-200">
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">
+                    Saldo Cuti Tahunan
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={formKaryawan.Sisa_Cuti_Tahunan}
+                    onChange={(e) =>
+                      setFormKaryawan({
+                        ...formKaryawan,
+                        Sisa_Cuti_Tahunan: Number(e.target.value),
+                      })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">
+                    Saldo DP Awal
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={formKaryawan.Sisa_DP}
+                    onChange={(e) =>
+                      setFormKaryawan({
+                        ...formKaryawan,
+                        Sisa_DP: Number(e.target.value),
+                      })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">
+                    PIN Login
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formKaryawan.PIN_Login}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, PIN_Login: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">
+                    Hak Akses
+                  </label>
+                  <select
+                    value={formKaryawan.Role}
+                    onChange={(e) =>
+                      setFormKaryawan({ ...formKaryawan, Role: e.target.value })
+                    }
+                    className="w-full border rounded-xl px-3 py-2 text-sm bg-white"
+                  >
+                    <option value="STAFF">STAFF</option>
+                    <option value="HR">HR</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowKaryawanModal(false)}
+                  className="px-4 py-2 rounded-xl border text-sm font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold"
+                >
+                  {loading ? "Menyimpan..." : "Simpan Data"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL ADJUSTMENT SALDO DP / CUTI ==================== */}
+      {showSaldoModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="font-bold text-lg text-slate-800">
+              Update Saldo Cuti / DP — {formSaldo.Nama_Lengkap}
+            </h3>
+            <form onSubmit={handleAdjustSaldo} className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Jenis Saldo
+                </label>
+                <select
+                  value={formSaldo.Jenis_Saldo}
+                  onChange={(e) =>
+                    setFormSaldo({ ...formSaldo, Jenis_Saldo: e.target.value })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                >
+                  <option value="DP">Day Off Payment (DP)</option>
+                  <option value="CUTI">Cuti Tahunan</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Jumlah Hari (Gunakan minus `-` untuk mengurangi)
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={formSaldo.Jumlah}
+                  onChange={(e) =>
+                    setFormSaldo({ ...formSaldo, Jumlah: Number(e.target.value) })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Keterangan (Contoh: Masuk Public Holiday Natal)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formSaldo.Keterangan}
+                  onChange={(e) =>
+                    setFormSaldo({ ...formSaldo, Keterangan: e.target.value })
+                  }
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSaldoModal(false)}
+                  className="px-4 py-2 rounded-xl border text-sm font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold"
+                >
+                  {loading ? "Memproses..." : "Update Saldo"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
