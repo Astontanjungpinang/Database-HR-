@@ -24,12 +24,14 @@ import {
   AlertTriangle,
   MapPin,
   FileSpreadsheet,
-  Copy,
-  Check,
+  UserCog,
+  User,
 } from "lucide-react";
 
+// Membaca otomatis dari Vercel Environment Variable NEXT_PUBLIC_HRIS_URL
 const SCRIPT_URL =
-  "https://script.google.com/macros/s/AKfycby3pL4ecnZMa64gR4S_kXO6TnzKKSPRQSrHIYRx5Vsran2H7L_Yl9BeedlnOsq5S1ORVg/exec";
+  process.env.NEXT_PUBLIC_HRIS_URL ||
+  "https://script.google.com/macros/s/AKfycby3pL4ecnZMa64gR4S_kXO6TnzKKSPRQSrHIYRx5Vsran2H7L_Yl9BeedlnOsq5S1ORvg/exec";
 
 const DEPARTEMEN_HOTEL = [
   "Executive Office",
@@ -257,7 +259,11 @@ export default function HotelHRISPage() {
   const [loginPin, setLoginPin] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  // Pemisah mode tampilan khusus akun HR: "admin" (Admin HR) vs "personal" (Pengajuan Cuti/DP Pribadi)
+  const [hrWorkspaceMode, setHrWorkspaceMode] = useState<"admin" | "personal">(
+    "admin"
+  );
 
   const [karyawanList, setKaryawanList] = useState<Karyawan[]>([]);
   const [rekanDept, setRekanDept] = useState<Partial<Karyawan>[]>([]);
@@ -328,20 +334,13 @@ export default function HotelHRISPage() {
   const userRole = String(user?.Role || "STAFF").toUpperCase();
   const isHR = userRole === "HR";
   const isHODorGM = userRole === "HOD" || userRole === "GM";
-
-  const handleCopyScriptUrl = async () => {
-    const cleanUrl = SCRIPT_URL.trim();
-    if (!cleanUrl) return;
-    await navigator.clipboard.writeText(cleanUrl);
-    setCopiedUrl(true);
-    setTimeout(() => setCopiedUrl(false), 2000);
-  };
+  const isHRAdminView = isHR && hrWorkspaceMode === "admin";
 
   const callGAS = async (payload: Record<string, unknown>) => {
     const cleanUrl = SCRIPT_URL.trim();
     if (!cleanUrl || !cleanUrl.startsWith("https://script.google.com/")) {
       throw new Error(
-        "URL Web App Google Apps Script belum terpasang dengan benar."
+        "Variabel NEXT_PUBLIC_HRIS_URL belum terpasang dengan benar."
       );
     }
 
@@ -390,7 +389,6 @@ export default function HotelHRISPage() {
           setPengajuanList(json.pengajuan || []);
           setLogList(json.logs || []);
           setDpDetails(json.dpDetails || []);
-          // Siapkan daftar rekan satu departemen untuk PIC pengganti HR
           const rekanHR = (json.karyawan || []).filter(
             (k: Karyawan) =>
               k.Departemen === json.currentUser.Departemen &&
@@ -427,6 +425,7 @@ export default function HotelHRISPage() {
         const r = String(json.user.Role || "STAFF").toUpperCase();
         setUser(json.user);
         if (r === "HR") {
+          setHrWorkspaceMode("admin");
           setActiveTab("karyawan");
         } else if (r === "HOD" || r === "GM") {
           setActiveTab("team_approval");
@@ -445,6 +444,15 @@ export default function HotelHRISPage() {
       setErrorMsg(msg);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSwitchHRMode = (mode: "admin" | "personal") => {
+    setHrWorkspaceMode(mode);
+    if (mode === "admin") {
+      setActiveTab("karyawan");
+    } else {
+      setActiveTab("pengajuan");
     }
   };
 
@@ -598,8 +606,8 @@ export default function HotelHRISPage() {
       k.No_HP_Staff || "-",
       k.No_HP_Darurat || "-",
       k.Ukuran_Seragam || "-",
-      k.Sisa_Cuti_Tahunan ?? 0,
-      k.Sisa_DP ?? 0,
+      Number(k.Sisa_Cuti_Tahunan || 0),
+      Number(k.Sisa_DP || 0),
     ]);
 
     const csvContent =
@@ -786,8 +794,11 @@ export default function HotelHRISPage() {
   }
 
   // =========================================================================
-  // FILTER DATA & ALERT AUDIT
+  // FILTER DATA & PERHITUNGAN SALDO AMAN (ANTI-KOSONG)
   // =========================================================================
+  const saldoCutiSaya = Number(user.Sisa_Cuti_Tahunan || 0);
+  const saldoDPSaya = Number(user.Sisa_DP || 0);
+
   const filteredKaryawan = karyawanList.filter((k) => {
     const matchDept = filterDept === "Semua" || k.Departemen === filterDept;
     const empStatusAktif = String(k.Status_Aktif || "Aktif");
@@ -818,9 +829,15 @@ export default function HotelHRISPage() {
     (p) => p.Status === "Pending HOD" || p.Status === "Pending GM"
   ).length;
 
-  // Pengajuan pribadi milik user yang sedang login (termasuk akun HR)
+  // Data pribadi milik user yang sedang login (termasuk saat HR membuka Mode Portal Pribadi)
   const myPersonalPengajuan = pengajuanList.filter(
     (p) => String(p.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
+  );
+  const myPersonalLogs = logList.filter(
+    (l) => String(l.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
+  );
+  const myPersonalDP = dpDetails.filter(
+    (d) => String(d.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
   );
 
   const isEligibleDP =
@@ -840,7 +857,7 @@ export default function HotelHRISPage() {
     <div className="min-h-screen bg-slate-100 text-slate-800 pb-12">
       {/* TOP NAVBAR */}
       <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center text-slate-950 font-bold shadow">
               <Building2 className="w-6 h-6" />
@@ -852,30 +869,43 @@ export default function HotelHRISPage() {
               <p className="text-xs text-amber-400 font-medium flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 {isHR
-                  ? `${user.Nama_Lengkap} (HR Administrator)`
+                  ? `${user.Nama_Lengkap} (${
+                      hrWorkspaceMode === "admin"
+                        ? "Mode Admin HR"
+                        : "Mode Portal Pribadi"
+                    })`
                   : `${user.Nama_Lengkap} (${getRoleBadgeLabel(user.Role)})`}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            {isHR && SCRIPT_URL && (
-              <button
-                onClick={handleCopyScriptUrl}
-                className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 px-3 py-2 rounded-xl text-xs font-bold transition"
-                title="Salin Alamat Web App Google Apps Script"
-              >
-                {copiedUrl ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" /> Tersalin
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" /> Copy URL Server
-                  </>
-                )}
-              </button>
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* PEMISAH WORKSPACE KHUSUS HR: ADMIN HR VS PORTAL PRIBADI */}
+            {isHR && (
+              <div className="bg-slate-800 p-1 rounded-xl flex items-center border border-slate-700">
+                <button
+                  onClick={() => handleSwitchHRMode("admin")}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    hrWorkspaceMode === "admin"
+                      ? "bg-amber-500 text-slate-950 shadow"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  <UserCog className="w-3.5 h-3.5" /> Admin HR
+                </button>
+                <button
+                  onClick={() => handleSwitchHRMode("personal")}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    hrWorkspaceMode === "personal"
+                      ? "bg-amber-500 text-slate-950 shadow"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5" /> Cuti / DP Saya
+                </button>
+              </div>
             )}
+
             <button
               onClick={() => fetchDashboard(user.ID_Karyawan, user.Role)}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
@@ -897,7 +927,7 @@ export default function HotelHRISPage() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
         {/* RINGKASAN METRIK ATAS */}
-        {isHR ? (
+        {isHRAdminView ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
               <p className="text-xs font-bold text-slate-400 uppercase">
@@ -940,14 +970,15 @@ export default function HotelHRISPage() {
 
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
               <p className="text-xs font-bold text-slate-400 uppercase">
-                Saldo Cuti & DP Saya (HR)
+                Accrual Cuti Tahunan
               </p>
-              <p className="text-xl font-black text-amber-600 mt-1">
-                {user.Sisa_Cuti_Tahunan ?? 0} Cuti • {user.Sisa_DP ?? 0} DP
+              <p className="text-2xl font-black text-amber-600 mt-1">
+                +1,25 Hr / Tgl 10
               </p>
             </div>
           </div>
         ) : (
+          /* Tampilan Kartu Profil & Saldo Pribadi (Berlaku untuk Staff, HOD, GM, dan HR saat Mode Portal Pribadi) */
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
             <div className="md:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center gap-5">
               {user.Link_Foto ? (
@@ -983,7 +1014,7 @@ export default function HotelHRISPage() {
               </p>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="text-2xl font-black text-emerald-600">
-                  {user.Sisa_Cuti_Tahunan ?? 0}
+                  {saldoCutiSaya}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
                   Hari
@@ -1000,7 +1031,7 @@ export default function HotelHRISPage() {
               </p>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="text-2xl font-black text-amber-600">
-                  {user.Sisa_DP ?? 0}
+                  {saldoDPSaya}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
                   Hari
@@ -1014,7 +1045,7 @@ export default function HotelHRISPage() {
         )}
 
         {/* NAVIGATION TABS */}
-        {isHR ? (
+        {isHRAdminView ? (
           <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
             <button
               onClick={() => setActiveTab("karyawan")}
@@ -1081,17 +1112,6 @@ export default function HotelHRISPage() {
             >
               <History className="w-4 h-4" /> Log Mutasi Cuti/DP
             </button>
-
-            <button
-              onClick={() => setActiveTab("pengajuan")}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
-                activeTab === "pengajuan"
-                  ? "bg-amber-600 text-white shadow"
-                  : "bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
-              }`}
-            >
-              <FilePlus2 className="w-4 h-4" /> Ajukan Cuti / DP Saya
-            </button>
           </div>
         ) : (
           <div className="flex flex-wrap justify-center gap-2 border-b border-slate-200 pb-3">
@@ -1154,7 +1174,7 @@ export default function HotelHRISPage() {
         {/* ================================================================= */}
         {/* KONTEN TAB HR 1: DATABASE KARYAWAN                                */}
         {/* ================================================================= */}
-        {isHR && activeTab === "karyawan" && (
+        {isHRAdminView && activeTab === "karyawan" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -1397,13 +1417,13 @@ export default function HotelHRISPage() {
 
                         <td className="py-3.5 px-4 text-center">
                           <span className="inline-block bg-emerald-50 text-emerald-700 border border-emerald-200 font-black px-2.5 py-1 rounded-lg">
-                            {emp.Sisa_Cuti_Tahunan ?? 0} Hari
+                            {Number(emp.Sisa_Cuti_Tahunan || 0)} Hari
                           </span>
                         </td>
 
                         <td className="py-3.5 px-4 text-center">
                           <span className="inline-block bg-amber-50 text-amber-700 border border-amber-200 font-black px-2.5 py-1 rounded-lg">
-                            {emp.Sisa_DP ?? 0} Hari
+                            {Number(emp.Sisa_DP || 0)} Hari
                           </span>
                         </td>
 
@@ -1501,7 +1521,7 @@ export default function HotelHRISPage() {
         {/* ================================================================= */}
         {/* KONTEN TAB HR: AUDIT KONTRAK & SERTIFIKAT (EXPIRY ALERTS)         */}
         {/* ================================================================= */}
-        {isHR && activeTab === "audit_alerts" && (
+        {isHRAdminView && activeTab === "audit_alerts" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900 flex items-center gap-2">
@@ -1589,7 +1609,7 @@ export default function HotelHRISPage() {
         {/* ================================================================= */}
         {/* KONTEN TAB HR 2: APPROVAL FINAL HR & MONITORING                   */}
         {/* ================================================================= */}
-        {isHR && activeTab === "approval" && (
+        {isHRAdminView && activeTab === "approval" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900">
@@ -1722,7 +1742,7 @@ export default function HotelHRISPage() {
         {/* ================================================================= */}
         {/* KONTEN TAB HR 3: MONITORING EXPIRED DP (3 BULAN)                  */}
         {/* ================================================================= */}
-        {isHR && activeTab === "dp_monitor" && (
+        {isHRAdminView && activeTab === "dp_monitor" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900">
@@ -1782,7 +1802,7 @@ export default function HotelHRISPage() {
         {/* ================================================================= */}
         {/* KONTEN TAB HR 4: LOG MUTASI CUTI / DP                             */}
         {/* ================================================================= */}
-        {isHR && activeTab === "logs" && (
+        {isHRAdminView && activeTab === "logs" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900">
@@ -1831,7 +1851,7 @@ export default function HotelHRISPage() {
         {/* ================================================================= */}
         {/* KONTEN TAB HOD / GM: APPROVAL TIM DEPARTEMEN / HOD & HR           */}
         {/* ================================================================= */}
-        {!isHR && isHODorGM && activeTab === "team_approval" && (
+        {!isHRAdminView && isHODorGM && activeTab === "team_approval" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900">
@@ -1947,273 +1967,167 @@ export default function HotelHRISPage() {
         )}
 
         {/* ================================================================= */}
-        {/* KONTEN TAB FORM PENGAJUAN CUTI / DP (BERLAKU UNTUK STAFF/HOD/GM/HR)*/}
+        {/* KONTEN PORTAL PRIBADI: FORM PENGAJUAN CUTI / DP                   */}
         {/* ================================================================= */}
-        {activeTab === "pengajuan" && (
-          <div className="space-y-6">
-            {/* Kartu Saldo Pribadi khusus saat HR membuka tab Pengajuan Cuti */}
-            {isHR && (
-              <div className="max-w-2xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="bg-white p-4 rounded-2xl shadow-sm border border-emerald-200 flex items-center justify-between">
-                  <div>
-                    <p className="text-[11px] font-bold text-slate-400 uppercase">
-                      Sisa Cuti Tahunan Pribadi
-                    </p>
-                    <p className="text-2xl font-black text-emerald-600 mt-0.5">
-                      {user.Sisa_Cuti_Tahunan ?? 0}{" "}
-                      <span className="text-xs font-semibold text-slate-500">
-                        Hari
-                      </span>
-                    </p>
-                  </div>
-                  <CalendarDays className="w-8 h-8 text-emerald-500/30" />
-                </div>
+        {!isHRAdminView && activeTab === "pengajuan" && (
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 max-w-2xl mx-auto">
+            <div className="text-center border-b border-slate-100 pb-4">
+              <h2 className="font-bold text-lg text-slate-900">
+                Formulir Pengajuan Cuti / Day Off Payment (DP)
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Alur persetujuan pengajuan Anda:{" "}
+                <span className="font-bold text-amber-700">
+                  {statusNextApprover}
+                </span>
+              </p>
+            </div>
 
-                <div className="bg-white p-4 rounded-2xl shadow-sm border border-amber-200 flex items-center justify-between">
-                  <div>
-                    <p className="text-[11px] font-bold text-slate-400 uppercase">
-                      Sisa Saldo DP Pribadi
-                    </p>
-                    <p className="text-2xl font-black text-amber-600 mt-0.5">
-                      {user.Sisa_DP ?? 0}{" "}
-                      <span className="text-xs font-semibold text-slate-500">
-                        Hari
-                      </span>
-                    </p>
-                  </div>
-                  <Sparkles className="w-8 h-8 text-amber-500/30" />
-                </div>
-              </div>
-            )}
-
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 max-w-2xl mx-auto">
-              <div className="text-center border-b border-slate-100 pb-4">
-                <h2 className="font-bold text-lg text-slate-900">
-                  Formulir Pengajuan Cuti / Day Off Payment (DP)
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Alur persetujuan pengajuan Anda:{" "}
-                  <span className="font-bold text-amber-700">
-                    {statusNextApprover}
-                  </span>
-                </p>
-              </div>
-
-              <form onSubmit={handleAjukanCuti} className="mt-5 space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                    Jenis Pengajuan
-                  </label>
-                  <select
-                    value={formCuti.Jenis_Cuti}
-                    onChange={(e) =>
-                      setFormCuti({ ...formCuti, Jenis_Cuti: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+            <form onSubmit={handleAjukanCuti} className="mt-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
+                  Jenis Pengajuan
+                </label>
+                <select
+                  value={formCuti.Jenis_Cuti}
+                  onChange={(e) =>
+                    setFormCuti({ ...formCuti, Jenis_Cuti: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                >
+                  <option value="Cuti Tahunan">
+                    Cuti Tahunan (Sisa: {saldoCutiSaya} Hari)
+                  </option>
+                  <option
+                    value="Day Off Payment (DP)"
+                    disabled={saldoDPSaya <= 0}
                   >
-                    <option value="Cuti Tahunan">
-                      Cuti Tahunan (Sisa: {user.Sisa_Cuti_Tahunan ?? 0} Hari)
+                    Day Off Payment / DP (Sisa: {saldoDPSaya} Hari)
+                  </option>
+                  {isEligibleDP && (
+                    <option value="Klaim Saldo DP (Masuk Hari Libur)">
+                      Pengajuan Saldo DP (Masuk Kerja di Hari Libur / PH)
                     </option>
-                    <option
-                      value="Day Off Payment (DP)"
-                      disabled={Number(user.Sisa_DP || 0) <= 0}
-                    >
-                      Day Off Payment / DP (Sisa: {user.Sisa_DP ?? 0} Hari)
-                    </option>
-                    {isEligibleDP && (
-                      <option value="Klaim Saldo DP (Masuk Hari Libur)">
-                        Pengajuan Saldo DP (Masuk Kerja di Hari Libur / PH)
-                      </option>
-                    )}
-                    <option value="Cuti Sakit (Surat Dokter)">
-                      Cuti Sakit (Lampirkan Surat Dokter)
-                    </option>
-                    <option value="Izin Khusus (Menikah/Duka/dll)">
-                      Izin Khusus (Menikah / Keluarga Inti Meninggal /
-                      Melahirkan)
-                    </option>
-                  </select>
-                </div>
+                  )}
+                  <option value="Cuti Sakit (Surat Dokter)">
+                    Cuti Sakit (Lampirkan Surat Dokter)
+                  </option>
+                  <option value="Izin Khusus (Menikah/Duka/dll)">
+                    Izin Khusus (Menikah / Keluarga Inti Meninggal / Melahirkan)
+                  </option>
+                </select>
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                      Tanggal Mulai
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      min={getMinBackdateStr()}
-                      value={formCuti.Tanggal_Mulai}
-                      onChange={(e) =>
-                        setFormCuti({
-                          ...formCuti,
-                          Tanggal_Mulai: e.target.value,
-                        })
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                      Tanggal Selesai
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      min={formCuti.Tanggal_Mulai || getMinBackdateStr()}
-                      value={formCuti.Tanggal_Selesai}
-                      onChange={(e) =>
-                        setFormCuti({
-                          ...formCuti,
-                          Tanggal_Selesai: e.target.value,
-                        })
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                      Total Hari
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={formCuti.Jumlah_Hari}
-                      onChange={(e) =>
-                        setFormCuti({
-                          ...formCuti,
-                          Jumlah_Hari: Number(e.target.value),
-                        })
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-slate-50"
-                    />
-                  </div>
-                </div>
-
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                    Rekan Pengganti Shift (PIC Back-up)
+                    Tanggal Mulai
                   </label>
-                  <select
-                    value={formCuti.PIC_Pengganti}
+                  <input
+                    type="date"
+                    required
+                    min={getMinBackdateStr()}
+                    value={formCuti.Tanggal_Mulai}
                     onChange={(e) =>
                       setFormCuti({
                         ...formCuti,
-                        PIC_Pengganti: e.target.value,
+                        Tanggal_Mulai: e.target.value,
                       })
-                    }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  >
-                    <option value="">-- Pilih Rekan Satu Departemen --</option>
-                    {rekanDept.map((r) => (
-                      <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
-                        {r.Nama_Lengkap} ({r.Jabatan})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                    Alasan / Keterangan
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    placeholder="Jelaskan keperluan cuti atau keterangan masuk hari libur..."
-                    value={formCuti.Alasan}
-                    onChange={(e) =>
-                      setFormCuti({ ...formCuti, Alasan: e.target.value })
                     }
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl shadow transition"
-                >
-                  {loading ? "Mengirim..." : "Kirim Pengajuan"}
-                </button>
-              </form>
-            </div>
-
-            {/* Riwayat Pengajuan Pribadi HR langsung di bawah form */}
-            {isHR && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden max-w-4xl mx-auto">
-                <div className="p-5 border-b border-slate-200">
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    Riwayat Pengajuan Cuti / DP Pribadi Anda ({user.Nama_Lengkap})
-                  </h3>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
+                    Tanggal Selesai
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    min={formCuti.Tanggal_Mulai || getMinBackdateStr()}
+                    value={formCuti.Tanggal_Selesai}
+                    onChange={(e) =>
+                      setFormCuti({
+                        ...formCuti,
+                        Tanggal_Selesai: e.target.value,
+                      })
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
-                        <th className="py-3 px-4">Jenis Pengajuan</th>
-                        <th className="py-3 px-4">Jadwal</th>
-                        <th className="py-3 px-4">Status Approval</th>
-                        <th className="py-3 px-4">Catatan GM & HR</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
-                      {myPersonalPengajuan.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={4}
-                            className="py-6 text-center text-slate-400"
-                          >
-                            Belum ada riwayat pengajuan pribadi.
-                          </td>
-                        </tr>
-                      ) : (
-                        myPersonalPengajuan.map((p) => (
-                          <tr key={p.ID_Pengajuan}>
-                            <td className="py-3 px-4 font-bold">
-                              {p.Jenis_Cuti}
-                            </td>
-                            <td className="py-3 px-4">
-                              {formatDateID(p.Tanggal_Mulai)} s/d{" "}
-                              {formatDateID(p.Tanggal_Selesai)} ({p.Jumlah_Hari}{" "}
-                              Hari)
-                            </td>
-                            <td className="py-3 px-4">
-                              {renderStatusBadge(p.Status)}
-                            </td>
-                            <td className="py-3 px-4 text-slate-600">
-                              {p.Approval_Tahap_1 &&
-                                p.Approval_Tahap_1 !== "-" && (
-                                  <p>
-                                    GM: <strong>{p.Approval_Tahap_1}</strong> (
-                                    {p.Catatan_Tahap_1 || "-"})
-                                  </p>
-                                )}
-                              {p.Catatan_HR && p.Catatan_HR !== "-" && (
-                                <p>
-                                  Final: <strong>{p.Catatan_HR}</strong>
-                                </p>
-                              )}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
+                    Total Hari
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={formCuti.Jumlah_Hari}
+                    onChange={(e) =>
+                      setFormCuti({
+                        ...formCuti,
+                        Jumlah_Hari: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-slate-50"
+                  />
                 </div>
               </div>
-            )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
+                  Rekan Pengganti Shift (PIC Back-up)
+                </label>
+                <select
+                  value={formCuti.PIC_Pengganti}
+                  onChange={(e) =>
+                    setFormCuti({ ...formCuti, PIC_Pengganti: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                >
+                  <option value="">-- Pilih Rekan Satu Departemen --</option>
+                  {rekanDept.map((r) => (
+                    <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
+                      {r.Nama_Lengkap} ({r.Jabatan})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
+                  Alasan / Keterangan
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Jelaskan keperluan cuti atau keterangan masuk hari libur..."
+                  value={formCuti.Alasan}
+                  onChange={(e) =>
+                    setFormCuti({ ...formCuti, Alasan: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl shadow transition"
+              >
+                {loading ? "Mengirim..." : "Kirim Pengajuan"}
+              </button>
+            </form>
           </div>
         )}
 
         {/* ================================================================= */}
-        {/* KONTEN TAB KARYAWAN: RIWAYAT PENGAJUAN SAYA                       */}
+        {/* KONTEN PORTAL PRIBADI: RIWAYAT PENGAJUAN SAYA                     */}
         {/* ================================================================= */}
-        {!isHR && activeTab === "riwayat" && (
+        {!isHRAdminView && activeTab === "riwayat" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900">
@@ -2231,7 +2145,7 @@ export default function HotelHRISPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {pengajuanList.length === 0 ? (
+                  {myPersonalPengajuan.length === 0 ? (
                     <tr>
                       <td
                         colSpan={4}
@@ -2241,7 +2155,7 @@ export default function HotelHRISPage() {
                       </td>
                     </tr>
                   ) : (
-                    pengajuanList.map((p) => (
+                    myPersonalPengajuan.map((p) => (
                       <tr key={p.ID_Pengajuan}>
                         <td className="py-3.5 px-4 font-bold">
                           {p.Jenis_Cuti}
@@ -2277,9 +2191,9 @@ export default function HotelHRISPage() {
         )}
 
         {/* ================================================================= */}
-        {/* KONTEN TAB KARYAWAN: RINCIAN DP & MUTASI                          */}
+        {/* KONTEN PORTAL PRIBADI: RINCIAN DP & MUTASI                        */}
         {/* ================================================================= */}
-        {!isHR && activeTab === "dp_saya" && (
+        {!isHRAdminView && activeTab === "dp_saya" && (
           <div className="space-y-6">
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
               <div className="p-5 border-b border-slate-200">
@@ -2297,7 +2211,7 @@ export default function HotelHRISPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {dpDetails.length === 0 ? (
+                    {myPersonalDP.length === 0 ? (
                       <tr>
                         <td
                           colSpan={3}
@@ -2307,7 +2221,7 @@ export default function HotelHRISPage() {
                         </td>
                       </tr>
                     ) : (
-                      dpDetails.map((d) => (
+                      myPersonalDP.map((d) => (
                         <tr key={d.ID_DP}>
                           <td className="py-3 px-4">
                             {formatDateID(d.Tanggal_Dapat)}
@@ -2343,22 +2257,33 @@ export default function HotelHRISPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {logList.map((l, idx) => (
-                      <tr key={idx}>
-                        <td className="py-3 px-4">
-                          {formatDateID(l.Tanggal)}
-                        </td>
-                        <td className="py-3 px-4 font-bold">
-                          {l.Tipe_Transaksi}
-                        </td>
-                        <td className="py-3 px-4 text-center font-black">
-                          {Number(l.Jumlah) > 0 ? `+${l.Jumlah}` : l.Jumlah}
-                        </td>
-                        <td className="py-3 px-4 text-slate-500">
-                          {l.Keterangan_HR}
+                    {myPersonalLogs.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="py-6 text-center text-slate-400"
+                        >
+                          Belum ada riwayat mutasi saldo.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      myPersonalLogs.map((l, idx) => (
+                        <tr key={idx}>
+                          <td className="py-3 px-4">
+                            {formatDateID(l.Tanggal)}
+                          </td>
+                          <td className="py-3 px-4 font-bold">
+                            {l.Tipe_Transaksi}
+                          </td>
+                          <td className="py-3 px-4 text-center font-black">
+                            {Number(l.Jumlah) > 0 ? `+${l.Jumlah}` : l.Jumlah}
+                          </td>
+                          <td className="py-3 px-4 text-slate-500">
+                            {l.Keterangan_HR}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
