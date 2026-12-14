@@ -2675,8 +2675,8 @@ export default function HotelHRISPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Email Staff (Untuk Notifikasi Approval & Reminder)
-                  </label>
+                  Email (HOD/GM: Approval Cuti/DP • HR Mgr: Reminder Ultah & Kontrak)
+              </label>
                   <input
                     type="email"
                     placeholder="nama@astonhotelsinternational.com"
