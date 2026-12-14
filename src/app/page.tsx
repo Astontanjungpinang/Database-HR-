@@ -24,14 +24,12 @@ import {
   AlertTriangle,
   MapPin,
   FileSpreadsheet,
+  Copy,
+  Check,
 } from "lucide-react";
 
-const SCRIPT_URL = (
-  process.env.NEXT_PUBLIC_HRIS_URL ||
-  process.env.NEXT_PUBLIC_GAS_URL ||
-  process.env.NEXT_PUBLIC_SCRIPT_URL ||
-  ""
-).trim();
+// TEMPELKAN URL WEB APP APPS SCRIPT ANDA DI DALAM TANDA KUTIP DI BAWAH INI:
+const SCRIPT_URL = "TEMPEL_URL_WEB_APP_ANDA_DI_SINI";
 
 const DEPARTEMEN_HOTEL = [
   "Executive Office",
@@ -259,6 +257,7 @@ export default function HotelHRISPage() {
   const [loginPin, setLoginPin] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [karyawanList, setKaryawanList] = useState<Karyawan[]>([]);
   const [rekanDept, setRekanDept] = useState<Partial<Karyawan>[]>([]);
@@ -330,15 +329,28 @@ export default function HotelHRISPage() {
   const isHR = userRole === "HR";
   const isHODorGM = userRole === "HOD" || userRole === "GM";
 
+  const handleCopyScriptUrl = async () => {
+    const cleanUrl = SCRIPT_URL.trim();
+    if (!cleanUrl || cleanUrl === "TEMPEL_URL_WEB_APP_ANDA_DI_SINI") return;
+    await navigator.clipboard.writeText(cleanUrl);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 2000);
+  };
+
   // Helper komunikasi bebas-CORS dengan Google Apps Script Web App
   const postToGAS = async (payload: Record<string, unknown>) => {
-    if (!SCRIPT_URL) {
+    const cleanUrl = SCRIPT_URL.trim();
+    if (
+      !cleanUrl ||
+      cleanUrl === "TEMPEL_URL_WEB_APP_ANDA_DI_SINI" ||
+      !cleanUrl.startsWith("https://script.google.com/")
+    ) {
       throw new Error(
-        "URL Google Apps Script (NEXT_PUBLIC_HRIS_URL) belum terbaca. Pastikan file .env.local / Environment Variable Vercel sudah diatur lalu restart/redeploy."
+        "URL Web App Google Apps Script belum dipasang dengan benar pada SCRIPT_URL di file src/app/page.tsx."
       );
     }
 
-    const res = await fetch(SCRIPT_URL, {
+    const res = await fetch(cleanUrl, {
       method: "POST",
       redirect: "follow",
       headers: {
@@ -830,6 +842,23 @@ export default function HotelHRISPage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {isHR && SCRIPT_URL && (
+              <button
+                onClick={handleCopyScriptUrl}
+                className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 px-3 py-2 rounded-xl text-xs font-bold transition"
+                title="Salin Alamat Web App Google Apps Script"
+              >
+                {copiedUrl ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" /> Tersalin
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" /> Copy URL Server
+                  </>
+                )}
+              </button>
+            )}
             <button
               onClick={() => fetchDashboard(user.ID_Karyawan, user.Role)}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
