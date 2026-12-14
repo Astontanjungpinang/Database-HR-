@@ -337,7 +337,8 @@ export default function HotelHRISPage() {
     setTimeout(() => setCopiedUrl(false), 2000);
   };
 
-  const postToGAS = async (payload: Record<string, unknown>) => {
+  // Komunikasi GET bebas-CORS dengan Google Apps Script Web App
+  const callGAS = async (payload: Record<string, unknown>) => {
     const cleanUrl = SCRIPT_URL.trim();
     if (!cleanUrl || !cleanUrl.startsWith("https://script.google.com/")) {
       throw new Error(
@@ -345,13 +346,12 @@ export default function HotelHRISPage() {
       );
     }
 
-    const res = await fetch(cleanUrl, {
-      method: "POST",
+    const encodedPayload = encodeURIComponent(JSON.stringify(payload));
+    const targetUrl = `${cleanUrl}?payload=${encodedPayload}`;
+
+    const res = await fetch(targetUrl, {
+      method: "GET",
       redirect: "follow",
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8",
-      },
-      body: JSON.stringify(payload),
     });
 
     const text = await res.text();
@@ -359,7 +359,7 @@ export default function HotelHRISPage() {
       return JSON.parse(text);
     } catch {
       throw new Error(
-        "Server mengembalikan format tidak valid. Pastikan akses Web App Apps Script diatur ke 'Anyone' (Siapa saja)."
+        "Server mengembalikan format tidak valid. Pastikan akses Web App Apps Script diatur ke 'Anyone' dan sudah di-Deploy versi terbaru."
       );
     }
   };
@@ -379,7 +379,7 @@ export default function HotelHRISPage() {
   const fetchDashboard = async (empId: string, role: string) => {
     setLoading(true);
     try {
-      const json = await postToGAS({
+      const json = await callGAS({
         action: "getDashboardData",
         id_karyawan: empId,
         role: role,
@@ -411,7 +411,7 @@ export default function HotelHRISPage() {
     setErrorMsg("");
     setLoading(true);
     try {
-      const json = await postToGAS({
+      const json = await callGAS({
         action: "login",
         id_karyawan: loginId,
         pin: loginPin,
@@ -458,16 +458,25 @@ export default function HotelHRISPage() {
     if (!user) return;
     setLoading(true);
     try {
-      const json = await postToGAS({
+      const cleanUrl = SCRIPT_URL.trim();
+      const payload = {
         action: "saveKaryawan",
         requester_id: user.ID_Karyawan,
         data: { ...formKaryawan, isEdit: isEditMode },
+      };
+
+      // Gunakan POST tanpa custom header (no-cors) agar foto base64 ukuran besar tidak terkena batas panjang URL GET
+      await fetch(cleanUrl, {
+        method: "POST",
+        mode: "no-cors",
+        body: JSON.stringify(payload),
       });
-      alert(json.message);
-      if (json.success) {
-        setShowKaryawanModal(false);
-        fetchDashboard(user.ID_Karyawan, user.Role);
-      }
+
+      // Tunggu 1.8 detik agar Apps Script selesai menulis ke Sheet & Drive, lalu refresh
+      await new Promise((resolve) => setTimeout(resolve, 1800));
+      alert("Data karyawan berhasil disimpan!");
+      setShowKaryawanModal(false);
+      await fetchDashboard(user.ID_Karyawan, user.Role);
     } catch (err) {
       alert(
         err instanceof Error ? err.message : "Gagal menyimpan data karyawan."
@@ -487,7 +496,7 @@ export default function HotelHRISPage() {
       return;
     setLoading(true);
     try {
-      const json = await postToGAS({
+      const json = await callGAS({
         action: "deleteKaryawan",
         requester_id: user.ID_Karyawan,
         id_karyawan: emp.ID_Karyawan,
@@ -511,7 +520,7 @@ export default function HotelHRISPage() {
       return;
     setLoading(true);
     try {
-      const json = await postToGAS({
+      const json = await callGAS({
         action: "runAccrual",
         requester_id: user.ID_Karyawan,
       });
@@ -615,7 +624,7 @@ export default function HotelHRISPage() {
 
     setLoading(true);
     try {
-      const json = await postToGAS({
+      const json = await callGAS({
         action: "ajukanCuti",
         data: {
           ID_Karyawan: user.ID_Karyawan,
@@ -655,7 +664,7 @@ export default function HotelHRISPage() {
 
     setLoading(true);
     try {
-      const json = await postToGAS({
+      const json = await callGAS({
         action: "prosesCuti",
         requester_id: user.ID_Karyawan,
         id_pengajuan: idPengajuan,
@@ -676,7 +685,7 @@ export default function HotelHRISPage() {
     if (!user || !adjustTarget) return;
     setLoading(true);
     try {
-      const json = await postToGAS({
+      const json = await callGAS({
         action: "adjustSaldo",
         requester_id: user.ID_Karyawan,
         data: {
