@@ -28,8 +28,8 @@ import {
   Check,
 } from "lucide-react";
 
-// TEMPELKAN URL WEB APP APPS SCRIPT ANDA DI DALAM TANDA KUTIP DI BAWAH INI:
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3pL4ecnZMa64gR4S_kXO6TnzKKSPRQSrHIYRx5Vsran2H7L_Yl9BeedlnOsq5S1ORVg/exec";
+const SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycby3pL4ecnZMa64gR4S_kXO6TnzKKSPRQSrHIYRx5Vsran2H7L_Yl9BeedlnOsq5S1ORvg/exec";
 
 const DEPARTEMEN_HOTEL = [
   "Executive Office",
@@ -331,22 +331,17 @@ export default function HotelHRISPage() {
 
   const handleCopyScriptUrl = async () => {
     const cleanUrl = SCRIPT_URL.trim();
-    if (!cleanUrl || cleanUrl === "TEMPEL_URL_WEB_APP_ANDA_DI_SINI") return;
+    if (!cleanUrl) return;
     await navigator.clipboard.writeText(cleanUrl);
     setCopiedUrl(true);
     setTimeout(() => setCopiedUrl(false), 2000);
   };
 
-  // Helper komunikasi bebas-CORS dengan Google Apps Script Web App
   const postToGAS = async (payload: Record<string, unknown>) => {
     const cleanUrl = SCRIPT_URL.trim();
-    if (
-      !cleanUrl ||
-      cleanUrl === "TEMPEL_URL_WEB_APP_ANDA_DI_SINI" ||
-      !cleanUrl.startsWith("https://script.google.com/")
-    ) {
+    if (!cleanUrl || !cleanUrl.startsWith("https://script.google.com/")) {
       throw new Error(
-        "URL Web App Google Apps Script belum dipasang dengan benar pada SCRIPT_URL di file src/app/page.tsx."
+        "URL Web App Google Apps Script belum terpasang dengan benar."
       );
     }
 
@@ -931,66 +926,69 @@ export default function HotelHRISPage() {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+            {/* Kartu Profil Staff (6 Kolom - Foto Diperbesar) */}
+            <div className="md:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center gap-5">
               {user.Link_Foto ? (
                 <img
                   src={getDirectDriveImageUrl(user.Link_Foto)}
                   alt={user.Nama_Lengkap}
-                  className="w-16 h-16 rounded-2xl object-cover border border-slate-200"
+                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover object-top border-2 border-amber-400/60 shadow-sm shrink-0"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-slate-900 text-amber-400 font-bold text-xl flex items-center justify-center">
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-900 text-amber-400 font-bold text-2xl flex items-center justify-center shrink-0">
                   {getInitials(user.Nama_Lengkap)}
                 </div>
               )}
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+              <div className="min-w-0">
+                <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800">
                   {getRoleBadgeLabel(user.Role)}
                 </span>
-                <h2 className="font-bold text-lg text-slate-900 mt-0.5">
+                <h2 className="font-bold text-xl text-slate-900 mt-1 truncate">
                   {user.Nama_Lengkap}
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs font-medium text-slate-500 mt-0.5">
                   {user.Departemen} • {user.Jabatan}
                 </p>
-                <p className="text-[11px] text-amber-700 font-semibold mt-0.5">
+                <p className="text-xs text-amber-700 font-semibold mt-1.5 bg-amber-50/80 inline-block px-2.5 py-1 rounded-lg border border-amber-200/60">
                   Masa Kerja: {getMasaKerjaDetail(user.Tanggal_Join)}
                 </p>
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-center">
-              <p className="text-xs font-bold text-slate-400 uppercase">
-                Sisa Cuti Tahunan Anda
+            {/* Kartu Sisa Cuti Tahunan (3 Kolom - Compact) */}
+            <div className="md:col-span-3 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-center">
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">
+                Sisa Cuti Tahunan
               </p>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-3xl font-black text-emerald-600">
+              <div className="flex items-baseline gap-1.5 mt-1">
+                <span className="text-2xl font-black text-emerald-600">
                   {user.Sisa_Cuti_Tahunan ?? 0}
                 </span>
-                <span className="text-sm font-semibold text-slate-500">
+                <span className="text-xs font-semibold text-slate-500">
                   Hari
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">
+              <p className="text-[11px] text-slate-400 mt-1 truncate">
                 Status: {user.Status_Karyawan}
               </p>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-center">
-              <p className="text-xs font-bold text-slate-400 uppercase">
-                Sisa Saldo DP (Day Off Payment)
+            {/* Kartu Sisa Saldo DP (3 Kolom - Compact) */}
+            <div className="md:col-span-3 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-center">
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">
+                Sisa Saldo DP
               </p>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-3xl font-black text-amber-600">
+              <div className="flex items-baseline gap-1.5 mt-1">
+                <span className="text-2xl font-black text-amber-600">
                   {user.Sisa_DP ?? 0}
                 </span>
-                <span className="text-sm font-semibold text-slate-500">
+                <span className="text-xs font-semibold text-slate-500">
                   Hari
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">
-                Masa berlaku DP: 3 Bulan sejak tanggal masuk libur
+              <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                Berlaku 3 bln sejak tgl masuk libur
               </p>
             </div>
           </div>
@@ -1066,7 +1064,7 @@ export default function HotelHRISPage() {
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap justify-center gap-2 border-b border-slate-200 pb-3">
             {isHODorGM && (
               <button
                 onClick={() => setActiveTab("team_approval")}
@@ -1922,16 +1920,18 @@ export default function HotelHRISPage() {
         {/* KONTEN TAB KARYAWAN (STAFF/HOD/GM): FORM PENGAJUAN CUTI / DP      */}
         {/* ================================================================= */}
         {!isHR && activeTab === "pengajuan" && (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 max-w-2xl">
-            <h2 className="font-bold text-lg text-slate-900">
-              Formulir Pengajuan Cuti / Day Off Payment (DP)
-            </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Alur persetujuan pengajuan Anda:{" "}
-              <span className="font-bold text-amber-700">
-                {statusNextApprover}
-              </span>
-            </p>
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 max-w-2xl mx-auto">
+            <div className="text-center border-b border-slate-100 pb-4">
+              <h2 className="font-bold text-lg text-slate-900">
+                Formulir Pengajuan Cuti / Day Off Payment (DP)
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Alur persetujuan pengajuan Anda:{" "}
+                <span className="font-bold text-amber-700">
+                  {statusNextApprover}
+                </span>
+              </p>
+            </div>
 
             <form onSubmit={handleAjukanCuti} className="mt-5 space-y-4">
               <div>
