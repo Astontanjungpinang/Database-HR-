@@ -27,7 +27,6 @@ import {
   User,
 } from "lucide-react";
 
-// Membaca otomatis dari Vercel Environment Variable NEXT_PUBLIC_HRIS_URL
 const SCRIPT_URL =
   process.env.NEXT_PUBLIC_HRIS_URL ||
   "https://script.google.com/macros/s/AKfycby3pL4ecnZMa64gR4S_kXO6TnzKKSPRQSrHIYRx5Vsran2H7L_Yl9BeedlnOsq5S1ORvg/exec";
@@ -217,9 +216,19 @@ function getInitials(name?: string) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function isHRRole(role?: string) {
+  const r = String(role || "").toUpperCase();
+  return r === "HR" || r === "HR_MANAGER" || r === "HR_ADMIN";
+}
+
+function isHRAdminRole(role?: string) {
+  return String(role || "").toUpperCase() === "HR_ADMIN";
+}
+
 function getRoleBadgeLabel(role?: string) {
   const r = String(role || "STAFF").toUpperCase();
-  if (r === "HR") return "HR / HR MANAGER";
+  if (r === "HR_ADMIN") return "HR ADMIN";
+  if (r === "HR" || r === "HR_MANAGER") return "HR MANAGER";
   if (r === "GM") return "GENERAL MANAGER";
   if (r === "HOD") return "HOD / MANAGER";
   return "STAFF";
@@ -250,7 +259,7 @@ function renderStatusBadge(status: string) {
     case "Pending HR":
       return (
         <span className="inline-flex items-center gap-1 bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full text-xs font-bold">
-          <ShieldCheck className="w-3.5 h-3.5" /> Menunggu Approval Final HR
+          <ShieldCheck className="w-3.5 h-3.5" /> Menunggu Approval HR Manager
         </span>
       );
     case "Pending GM":
@@ -276,7 +285,6 @@ export default function HotelHRISPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Pemisah mode tampilan khusus akun HR: "admin" (Admin HR) vs "personal" (Pengajuan Cuti/DP Pribadi)
   const [hrWorkspaceMode, setHrWorkspaceMode] = useState<"admin" | "personal">(
     "admin"
   );
@@ -346,7 +354,9 @@ export default function HotelHRISPage() {
   });
 
   const userRole = String(user?.Role || "STAFF").toUpperCase();
-  const isHR = userRole === "HR";
+  const isHR = isHRRole(userRole);
+  const isHRAdmin = isHRAdminRole(userRole);
+  const isHRManager = isHR && !isHRAdmin;
   const isHODorGM = userRole === "HOD" || userRole === "GM";
   const isHRAdminView = isHR && hrWorkspaceMode === "admin";
 
@@ -398,7 +408,7 @@ export default function HotelHRISPage() {
       });
       if (json.success) {
         setUser(json.currentUser);
-        if (String(json.currentUser.Role).toUpperCase() === "HR") {
+        if (isHRRole(json.currentUser.Role)) {
           setKaryawanList(json.karyawan || []);
           setPengajuanList(json.pengajuan || []);
           setLogList(json.logs || []);
@@ -430,7 +440,7 @@ export default function HotelHRISPage() {
       if (json.success) {
         const r = String(json.user.Role || "STAFF").toUpperCase();
         setUser(json.user);
-        if (r === "HR") {
+        if (isHRRole(r)) {
           setHrWorkspaceMode("admin");
           setActiveTab("karyawan");
         } else if (r === "HOD" || r === "GM") {
@@ -529,7 +539,6 @@ export default function HotelHRISPage() {
     }
   };
 
-  // EXPORT EXCEL RAPI (.XLS DENGAN TABEL TERFORMAT & TEXT PRESERVATION)
   const handleExportAuditExcel = () => {
     const headers = [
       "ID Karyawan",
@@ -902,12 +911,14 @@ export default function HotelHRISPage() {
     (d) => String(d.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
   );
 
-  const statusNextApprover =
-    userRole === "HOD" || userRole === "HR"
-      ? "General Manager (GM) → HR"
-      : userRole === "GM"
-      ? "HR / HR Manager"
-      : "HOD Departemen → HR";
+  // ALUR PERSETUJUAN BERDASARKAN HIERARKI JABATAN
+  const statusNextApprover = isHRAdmin
+    ? "HR Manager (Final Approval)"
+    : isHRManager || userRole === "HOD"
+    ? "General Manager (GM) → HR Manager"
+    : userRole === "GM"
+    ? "HR Manager"
+    : "HOD Departemen → HR Manager";
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-800 pb-12">
@@ -925,7 +936,7 @@ export default function HotelHRISPage() {
               <p className="text-xs text-amber-400 font-medium flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 {isHR
-                  ? `${user.Nama_Lengkap} (${
+                  ? `${user.Nama_Lengkap} (${getRoleBadgeLabel(user.Role)} • ${
                       hrWorkspaceMode === "admin"
                         ? "Mode Admin HR"
                         : "Mode Portal Pribadi"
@@ -1003,7 +1014,7 @@ export default function HotelHRISPage() {
 
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
               <p className="text-xs font-bold text-slate-400 uppercase">
-                Siap Approval Final HR
+                Siap Approval HR Manager
               </p>
               <p className="text-2xl font-black text-blue-600 mt-1">
                 {pendingHRCount}
@@ -1045,7 +1056,7 @@ export default function HotelHRISPage() {
                   {user.Nama_Lengkap}
                 </h2>
                 <p className="text-xs font-medium text-slate-500 mt-0.5">
-                  {user.Departemen} • {user.Jabatan}
+                  {user.Departemen} • {user.Jabatan || "-"}
                 </p>
                 <p className="text-xs text-amber-700 font-semibold mt-1.5 bg-amber-50/80 inline-block px-2.5 py-1 rounded-lg border border-amber-200/60">
                   Masa Kerja: {getMasaKerjaDetail(user.Tanggal_Join)}
@@ -1066,7 +1077,7 @@ export default function HotelHRISPage() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1 truncate">
-                Status: {user.Status_Karyawan}
+                Status: {user.Status_Karyawan || "-"}
               </p>
             </div>
 
@@ -1111,7 +1122,10 @@ export default function HotelHRISPage() {
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <UserCheck className="w-4 h-4" /> Approval Final HR & Monitoring
+              <UserCheck className="w-4 h-4" />{" "}
+              {isHRAdmin
+                ? "Monitoring Pengajuan Cuti"
+                : "Approval Final HR Manager"}
               {pendingHRCount > 0 && (
                 <span className="bg-blue-600 text-white px-2 py-0.5 rounded-full text-[10px]">
                   {pendingHRCount}
@@ -1171,7 +1185,7 @@ export default function HotelHRISPage() {
               >
                 <UserCheck className="w-4 h-4" />
                 {userRole === "GM"
-                  ? "Approval Cuti HOD / HR"
+                  ? "Approval Cuti HOD / HR Manager"
                   : `Approval Tim (${user.Departemen})`}
                 {pendingTeamCount > 0 && (
                   <span className="bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full text-[10px] font-black">
@@ -1327,6 +1341,7 @@ export default function HotelHRISPage() {
                     const daysCert = getDaysUntil(emp.Expired_Sertifikat);
                     const isResign =
                       String(emp.Status_Aktif || "Aktif") === "Resign";
+                    const empRoleUpper = String(emp.Role || "STAFF").toUpperCase();
 
                     return (
                       <tr
@@ -1355,16 +1370,19 @@ export default function HotelHRISPage() {
                                 {emp.Nama_Lengkap}
                                 <span
                                   className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
-                                    emp.Role === "HR"
+                                    empRoleUpper === "HR" ||
+                                    empRoleUpper === "HR_MANAGER"
                                       ? "bg-rose-100 text-rose-700"
-                                      : emp.Role === "GM"
+                                      : empRoleUpper === "HR_ADMIN"
+                                      ? "bg-pink-100 text-pink-700"
+                                      : empRoleUpper === "GM"
                                       ? "bg-purple-100 text-purple-700"
-                                      : emp.Role === "HOD"
+                                      : empRoleUpper === "HOD"
                                       ? "bg-amber-100 text-amber-800"
                                       : "bg-slate-100 text-slate-600"
                                   }`}
                                 >
-                                  {emp.Role}
+                                  {getRoleBadgeLabel(emp.Role)}
                                 </span>
                                 {isResign && (
                                   <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-600 text-white">
@@ -1504,7 +1522,8 @@ export default function HotelHRISPage() {
                                   Sertifikat_Khusus:
                                     emp.Sertifikat_Khusus || "",
                                   PIN_Login: emp.PIN_Login || "123456",
-                                  Role: emp.Role || "STAFF",
+                                  Role:
+                                    emp.Role === "HR" ? "HR_MANAGER" : emp.Role || "STAFF",
                                   Sisa_Cuti_Tahunan: Number(
                                     emp.Sisa_Cuti_Tahunan || 0
                                   ),
@@ -1644,18 +1663,20 @@ export default function HotelHRISPage() {
         )}
 
         {/* ================================================================= */}
-        {/* KONTEN TAB HR 2: APPROVAL FINAL HR & MONITORING                   */}
+        {/* KONTEN TAB HR 2: APPROVAL FINAL HR MANAGER & MONITORING           */}
         {/* ================================================================= */}
         {isHRAdminView && activeTab === "approval" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900">
-                Antrean Approval Final HR & Monitoring Seluruh Pengajuan
+                {isHRAdmin
+                  ? "Monitoring Pengajuan Cuti & DP (Eksekusi Final oleh HR Manager)"
+                  : "Antrean Approval Final HR Manager & Monitoring Pengajuan"}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Pengajuan berstatus <strong>Pending HR</strong> telah disetujui
-                oleh HOD / GM dan siap untuk eksekusi pemotongan/penambahan
-                saldo.
+                {isHRAdmin
+                  ? "Anda login sebagai HR Admin. Persetujuan akhir & pemotongan/penambahan saldo dilakukan oleh HR Manager."
+                  : "Pengajuan berstatus Pending HR (termasuk pengajuan dari HR Admin maupun staf yang telah di-approve HOD/GM) siap dieksekusi di sini."}
               </p>
             </div>
 
@@ -1667,7 +1688,9 @@ export default function HotelHRISPage() {
                     <th className="py-3.5 px-4">Jenis & Jadwal</th>
                     <th className="py-3.5 px-4">Approval Tahap 1 (HOD/GM)</th>
                     <th className="py-3.5 px-4">Status & Catatan HR</th>
-                    <th className="py-3.5 px-4 text-right">Aksi Final HR</th>
+                    <th className="py-3.5 px-4 text-right">
+                      Aksi HR Manager
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -1712,7 +1735,9 @@ export default function HotelHRISPage() {
                             </div>
                           ) : (
                             <span className="text-slate-400 italic text-[11px]">
-                              Menunggu HOD / GM
+                              {p.Status === "Pending HR"
+                                ? "Langsung ke HR Manager"
+                                : "Menunggu HOD / GM"}
                             </span>
                           )}
                         </td>
@@ -1728,36 +1753,42 @@ export default function HotelHRISPage() {
 
                         <td className="py-3.5 px-4 text-right">
                           {!isFinalDone ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                onClick={() =>
-                                  handleProsesCuti(
-                                    p.ID_Pengajuan,
-                                    "Approved",
-                                    p.Status === "Pending HR"
-                                      ? "Approval Final HR"
-                                      : "Bypass Approval HR"
-                                  )
-                                }
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
-                              >
-                                {p.Status === "Pending HR"
-                                  ? "Approve Final"
-                                  : "Bypass Approve"}
-                              </button>
-                              <button
-                                onClick={() =>
-                                  handleProsesCuti(
-                                    p.ID_Pengajuan,
-                                    "Rejected",
-                                    "Penolakan HR"
-                                  )
-                                }
-                                className="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
-                              >
-                                Reject
-                              </button>
-                            </div>
+                            isHRManager ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  onClick={() =>
+                                    handleProsesCuti(
+                                      p.ID_Pengajuan,
+                                      "Approved",
+                                      p.Status === "Pending HR"
+                                        ? "Approval Final HR Manager"
+                                        : "Bypass Approval HR Manager"
+                                    )
+                                  }
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
+                                >
+                                  {p.Status === "Pending HR"
+                                    ? "Approve Final"
+                                    : "Bypass Approve"}
+                                </button>
+                                <button
+                                  onClick={() =>
+                                    handleProsesCuti(
+                                      p.ID_Pengajuan,
+                                      "Rejected",
+                                      "Penolakan HR Manager"
+                                    )
+                                  }
+                                  className="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-amber-700 font-semibold">
+                                Menunggu HR Manager
+                              </span>
+                            )
                           ) : (
                             <span className="text-[11px] text-slate-400 font-semibold">
                               Selesai
@@ -1883,19 +1914,19 @@ export default function HotelHRISPage() {
         )}
 
         {/* ================================================================= */}
-        {/* KONTEN TAB HOD / GM: APPROVAL TIM DEPARTEMEN / HOD & HR           */}
+        {/* KONTEN TAB HOD / GM: APPROVAL TIM DEPARTEMEN / HOD & HR MANAGER   */}
         {/* ================================================================= */}
         {!isHRAdminView && isHODorGM && activeTab === "team_approval" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900">
                 {userRole === "GM"
-                  ? "Persetujuan Cuti Para HOD / Department Head & HR"
+                  ? "Persetujuan Cuti Para HOD / Department Head & HR Manager"
                   : `Persetujuan Cuti Staf Departemen ${user.Departemen}`}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Setelah Anda klik <strong>Approve</strong>, pengajuan akan
-                otomatis diteruskan ke <strong>HR / HR Manager</strong> untuk
+                otomatis diteruskan ke <strong>HR Manager</strong> untuk
                 persetujuan akhir dan penyesuaian saldo.
               </p>
             </div>
@@ -1965,7 +1996,7 @@ export default function HotelHRISPage() {
                                   }
                                   className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
                                 >
-                                  Approve → HR
+                                  Approve → HR Manager
                                 </button>
                                 <button
                                   onClick={() =>
@@ -2931,10 +2962,19 @@ export default function HotelHRISPage() {
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white"
                   >
-                    <option value="STAFF">STAFF (Approve HOD → HR)</option>
-                    <option value="HOD">HOD / MANAGER (Approve GM → HR)</option>
-                    <option value="GM">GENERAL MANAGER (Approve HOD/HR)</option>
-                    <option value="HR">HR / HR MANAGER (Final Approval)</option>
+                    <option value="STAFF">STAFF (Approve HOD → HR Mgr)</option>
+                    <option value="HOD">
+                      HOD / MANAGER (Approve GM → HR Mgr)
+                    </option>
+                    <option value="GM">
+                      GENERAL MANAGER (Approve HOD/HR Mgr)
+                    </option>
+                    <option value="HR_ADMIN">
+                      HR ADMIN (Approve HR Manager)
+                    </option>
+                    <option value="HR_MANAGER">
+                      HR MANAGER (Final Approval)
+                    </option>
                   </select>
                 </div>
               </div>
