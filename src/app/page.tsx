@@ -755,18 +755,6 @@ export default function HotelHRISPage() {
               )}
               {loading ? "Memverifikasi..." : "Masuk ke Portal HRIS"}
             </button>
-
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs text-slate-500 text-center">
-              Hierarki Persetujuan Terintegrasi:
-              <br />
-              <span className="font-bold text-slate-700">
-                Staff → HOD → HR
-              </span>{" "}
-              |{" "}
-              <span className="font-bold text-slate-700">
-                HOD/Manager → GM → HR
-              </span>
-            </div>
           </form>
         </div>
       </div>
