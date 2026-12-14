@@ -163,6 +163,15 @@ function formatDateID(dateStr?: string) {
   });
 }
 
+function formatMonthYearID(dateStr?: string) {
+  const d = dateStr ? new Date(dateStr) : new Date();
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("id-ID", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
 function getDaysUntil(targetDateStr?: string): number | null {
   if (!targetDateStr) return null;
   const target = new Date(targetDateStr);
@@ -830,10 +839,34 @@ export default function HotelHRISPage() {
   }
 
   // =========================================================================
-  // FILTER DATA & PERHITUNGAN SALDO AMAN
+  // FILTER DATA & PERHITUNGAN SALDO REAL-TIME
   // =========================================================================
   const saldoCutiSaya = Number(user.Sisa_Cuti_Tahunan || 0);
   const saldoDPSaya = Number(user.Sisa_DP || 0);
+
+  // Kalkulasi dinamis untuk Ringkasan Saldo pada Form Pengajuan Cuti / DP
+  const isJenisDP = formCuti.Jenis_Cuti === "Day Off Payment (DP)";
+  const isJenisCutiTahunan = formCuti.Jenis_Cuti === "Cuti Tahunan";
+  const isJenisKlaimDP =
+    formCuti.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
+  const isSaldoTracked = isJenisCutiTahunan || isJenisDP || isJenisKlaimDP;
+
+  const saldoTersediaSaatIni = isJenisCutiTahunan
+    ? saldoCutiSaya
+    : isJenisDP || isJenisKlaimDP
+    ? saldoDPSaya
+    : saldoCutiSaya;
+
+  const estimasiSisaJikaDisetujui = isJenisKlaimDP
+    ? saldoTersediaSaatIni + Number(formCuti.Jumlah_Hari || 0)
+    : isJenisCutiTahunan || isJenisDP
+    ? saldoTersediaSaatIni - Number(formCuti.Jumlah_Hari || 0)
+    : saldoTersediaSaatIni;
+
+  const isSaldoKurang =
+    (isJenisCutiTahunan || isJenisDP) && estimasiSisaJikaDisetujui < 0;
+
+  const periodePengajuanLabel = formatMonthYearID(formCuti.Tanggal_Mulai);
 
   const filteredKaryawan = karyawanList.filter((k) => {
     const matchDept = filterDept === "Semua" || k.Departemen === filterDept;
@@ -1038,7 +1071,7 @@ export default function HotelHRISPage() {
               </p>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="text-2xl font-black text-emerald-600">
-                  {saldoCutiSaya}
+                  {saldoCutiSaya.toFixed(2)}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
                   Hari
@@ -1055,7 +1088,7 @@ export default function HotelHRISPage() {
               </p>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="text-2xl font-black text-amber-600">
-                  {saldoDPSaya}
+                  {saldoDPSaya.toFixed(2)}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
                   Hari
@@ -2005,13 +2038,13 @@ export default function HotelHRISPage() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
                 >
                   <option value="Cuti Tahunan">
-                    Cuti Tahunan (Sisa: {saldoCutiSaya} Hari)
+                    Cuti Tahunan (Sisa: {saldoCutiSaya.toFixed(2)} Hari)
                   </option>
                   <option
                     value="Day Off Payment (DP)"
                     disabled={saldoDPSaya <= 0}
                   >
-                    Day Off Payment / DP (Sisa: {saldoDPSaya} Hari)
+                    Day Off Payment / DP (Sisa: {saldoDPSaya.toFixed(2)} Hari)
                   </option>
                   {isEligibleDP && (
                     <option value="Klaim Saldo DP (Masuk Hari Libur)">
@@ -2086,6 +2119,82 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
+              {/* RINGKASAN KALKULASI SALDO CUTI / DP SECARA REAL-TIME */}
+              <div
+                className={`rounded-2xl border p-4 space-y-2.5 text-xs ${
+                  isSaldoKurang
+                    ? "bg-rose-50/80 border-rose-200"
+                    : "bg-slate-50 border-slate-200/90"
+                }`}
+              >
+                <div className="grid grid-cols-12 items-center">
+                  <span className="col-span-7 text-slate-600 font-medium">
+                    Total Pengajuan Cuti / DP
+                  </span>
+                  <span className="col-span-5 font-bold text-slate-900">
+                    : {Number(formCuti.Jumlah_Hari || 0)} Hari
+                  </span>
+                </div>
+
+                {isSaldoTracked ? (
+                  <>
+                    <div className="grid grid-cols-12 items-center">
+                      <span className="col-span-7 text-slate-600 font-medium">
+                        {isJenisDP || isJenisKlaimDP
+                          ? "Saldo DP Tersedia Saat Ini"
+                          : "Saldo Cuti Tersedia Saat Ini"}
+                      </span>
+                      <span className="col-span-5 font-bold text-slate-900">
+                        : {saldoTersediaSaatIni.toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-12 items-center pt-1.5 border-t border-slate-200/80">
+                      <span className="col-span-7 text-slate-700 font-semibold">
+                        {isJenisKlaimDP
+                          ? `Estimasi Saldo DP Jika Disetujui${
+                              periodePengajuanLabel
+                                ? ` (${periodePengajuanLabel})`
+                                : ""
+                            }`
+                          : `Sisa Saldo Jika Disetujui${
+                              periodePengajuanLabel
+                                ? ` (${periodePengajuanLabel})`
+                                : ""
+                            }`}
+                      </span>
+                      <span
+                        className={`col-span-5 font-black text-sm ${
+                          isSaldoKurang
+                            ? "text-rose-600"
+                            : isJenisKlaimDP
+                            ? "text-amber-600"
+                            : "text-emerald-600"
+                        }`}
+                      >
+                        : {estimasiSisaJikaDisetujui.toFixed(2)}
+                      </span>
+                    </div>
+
+                    {isSaldoKurang && (
+                      <p className="text-[11px] text-rose-600 font-semibold pt-1">
+                        Perhatian: Jumlah hari pengajuan melebihi saldo yang
+                        tersedia saat ini.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="grid grid-cols-12 items-center pt-1 border-t border-slate-200/80">
+                    <span className="col-span-7 text-slate-600 font-medium">
+                      Potongan Saldo Cuti / DP
+                    </span>
+                    <span className="col-span-5 font-bold text-slate-700">
+                      : 0.00 (Tidak memotong saldo cuti)
+                    </span>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
                   Alasan / Keterangan
@@ -2104,8 +2213,8 @@ export default function HotelHRISPage() {
 
               <button
                 type="submit"
-                disabled={loading}
-                className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl shadow transition"
+                disabled={loading || isSaldoKurang}
+                className="w-full bg-amber-600 hover:bg-amber-700 disabled:bg-slate-400 text-white font-bold py-3 rounded-xl shadow transition"
               >
                 {loading ? "Mengirim..." : "Kirim Pengajuan"}
               </button>
