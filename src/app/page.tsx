@@ -20,7 +20,6 @@ import {
   History,
   Sparkles,
   FilePlus2,
-  CalendarPlus,
   AlertTriangle,
   MapPin,
   FileSpreadsheet,
@@ -217,6 +216,14 @@ function getRoleBadgeLabel(role?: string) {
   return "STAFF";
 }
 
+function escapeHTML(val: unknown) {
+  return String(val ?? "-")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function renderStatusBadge(status: string) {
   switch (status) {
     case "Approved":
@@ -266,7 +273,6 @@ export default function HotelHRISPage() {
   );
 
   const [karyawanList, setKaryawanList] = useState<Karyawan[]>([]);
-  const [rekanDept, setRekanDept] = useState<Partial<Karyawan>[]>([]);
   const [pengajuanList, setPengajuanList] = useState<PengajuanCuti[]>([]);
   const [teamApprovalList, setTeamApprovalList] = useState<PengajuanCuti[]>([]);
   const [logList, setLogList] = useState<LogSaldo[]>([]);
@@ -327,7 +333,6 @@ export default function HotelHRISPage() {
     Tanggal_Mulai: "",
     Tanggal_Selesai: "",
     Jumlah_Hari: 1,
-    PIC_Pengganti: "",
     Alasan: "",
   });
 
@@ -389,15 +394,7 @@ export default function HotelHRISPage() {
           setPengajuanList(json.pengajuan || []);
           setLogList(json.logs || []);
           setDpDetails(json.dpDetails || []);
-          const rekanHR = (json.karyawan || []).filter(
-            (k: Karyawan) =>
-              k.Departemen === json.currentUser.Departemen &&
-              String(k.ID_Karyawan).trim() !== String(empId).trim() &&
-              String(k.Status_Aktif || "Aktif") !== "Resign"
-          );
-          setRekanDept(rekanHR);
         } else {
-          setRekanDept(json.rekanDepartemen || []);
           setPengajuanList(json.pengajuan || []);
           setTeamApprovalList(json.teamApproval || []);
           setLogList(json.logs || []);
@@ -523,105 +520,144 @@ export default function HotelHRISPage() {
     }
   };
 
-  const handleRunAccrual = async () => {
-    if (!user) return;
-    if (
-      !confirm(
-        "Jalankan penambahan hak cuti bulanan (+1.25 hari) untuk seluruh karyawan Tetap (PKWTT) & Kontrak (PKWT) yang berstatus Aktif?"
-      )
-    )
-      return;
-    setLoading(true);
-    try {
-      const json = await callGAS({
-        action: "runAccrual",
-        requester_id: user.ID_Karyawan,
-      });
-      alert(json.message);
-      if (json.success) fetchDashboard(user.ID_Karyawan, user.Role);
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Gagal menjalankan accrual.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleExportAuditCSV = () => {
+  // EXPORT EXCEL RAPI (.XLS DENGAN TABEL TERFORMAT & TEXT PRESERVATION)
+  const handleExportAuditExcel = () => {
     const headers = [
-      "ID_Karyawan",
-      "Nama_Lengkap",
-      "NIK_KTP",
-      "Jenis_Kelamin",
-      "Tanggal_Lahir",
+      "ID Karyawan",
+      "Nama Lengkap",
+      "NIK KTP",
+      "Jenis Kelamin",
+      "Tanggal Lahir",
       "Agama",
-      "Status_Pernikahan",
-      "Jumlah_Anak",
+      "Status Pernikahan",
+      "Jumlah Anak",
       "Departemen",
       "Jabatan",
-      "Status_Kerja",
-      "Tanggal_Join",
-      "Tanggal_Akhir_Kontrak",
-      "Status_Aktif",
-      "Tanggal_Resign",
-      "No_BPJS_Kesehatan",
-      "No_BPJS_Ketenagakerjaan",
-      "Sertifikat_Khusus",
-      "Expired_Sertifikat",
-      "Alamat_Domisili",
+      "Status Kerja",
+      "Tanggal Join",
+      "Masa Kerja",
+      "Tanggal Akhir Kontrak",
+      "Status Aktif",
+      "Tanggal Resign",
+      "No. BPJS Kesehatan",
+      "No. BPJS Ketenagakerjaan",
+      "Sertifikat Khusus",
+      "Expired Sertifikat",
+      "Alamat Domisili",
       "Email",
-      "No_HP_Staff",
-      "No_HP_Darurat",
-      "Ukuran_Seragam",
-      "Sisa_Cuti_Tahunan",
-      "Sisa_DP",
+      "No. HP Staff",
+      "No. HP Darurat",
+      "Ukuran Seragam",
+      "Sisa Cuti Tahunan (Hari)",
+      "Sisa Saldo DP (Hari)",
     ];
 
-    const escapeCSV = (val: unknown) => {
-      const str = String(val ?? "-").replace(/"/g, '""');
-      return `"${str}"`;
-    };
+    const tableHeaderHtml = headers
+      .map(
+        (h) =>
+          `<th style="background-color:#0f172a;color:#ffffff;font-weight:bold;border:1px solid #cbd5e1;padding:8px 10px;white-space:nowrap;">${escapeHTML(
+            h
+          )}</th>`
+      )
+      .join("");
 
-    const rows = karyawanList.map((k) => [
-      k.ID_Karyawan,
-      k.Nama_Lengkap,
-      k.NIK_KTP,
-      k.Jenis_Kelamin || "-",
-      k.Tanggal_Lahir || "-",
-      k.Agama || "-",
-      k.Status_Pernikahan || "-",
-      k.Jumlah_Anak ?? 0,
-      k.Departemen,
-      k.Jabatan,
-      k.Status_Karyawan,
-      k.Tanggal_Join,
-      k.Tanggal_Akhir_Kontrak || "-",
-      k.Status_Aktif || "Aktif",
-      k.Tanggal_Resign || "-",
-      k.No_BPJS_Kesehatan || "-",
-      k.No_BPJS_Ketenagakerjaan || "-",
-      k.Sertifikat_Khusus || "-",
-      k.Expired_Sertifikat || "-",
-      k.Alamat_Domisili || "-",
-      k.Email || "-",
-      k.No_HP_Staff || "-",
-      k.No_HP_Darurat || "-",
-      k.Ukuran_Seragam || "-",
-      Number(k.Sisa_Cuti_Tahunan || 0),
-      Number(k.Sisa_DP || 0),
-    ]);
+    const tableRowsHtml = karyawanList
+      .map((k, idx) => {
+        const bg = idx % 2 === 0 ? "#ffffff" : "#f8fafc";
+        const textStyle = `style="border:1px solid #cbd5e1;padding:6px 8px;background-color:${bg};mso-number-format:'\\@';white-space:nowrap;"`;
+        const numStyle = `style="border:1px solid #cbd5e1;padding:6px 8px;background-color:${bg};text-align:center;font-weight:bold;"`;
 
-    const csvContent =
-      "\uFEFF" +
-      [
-        headers.map(escapeCSV).join(","),
-        ...rows.map((r) => r.map(escapeCSV).join(",")),
-      ].join("\n");
+        return `<tr>
+          <td ${textStyle}>${escapeHTML(k.ID_Karyawan)}</td>
+          <td ${textStyle}>${escapeHTML(k.Nama_Lengkap)}</td>
+          <td ${textStyle}>${escapeHTML(k.NIK_KTP)}</td>
+          <td ${textStyle}>${escapeHTML(k.Jenis_Kelamin || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.Tanggal_Lahir || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.Agama || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.Status_Pernikahan || "-")}</td>
+          <td ${numStyle}>${Number(k.Jumlah_Anak ?? 0)}</td>
+          <td ${textStyle}>${escapeHTML(k.Departemen)}</td>
+          <td ${textStyle}>${escapeHTML(k.Jabatan)}</td>
+          <td ${textStyle}>${escapeHTML(k.Status_Karyawan)}</td>
+          <td ${textStyle}>${escapeHTML(k.Tanggal_Join || "-")}</td>
+          <td ${textStyle}>${escapeHTML(
+          getMasaKerjaDetail(k.Tanggal_Join)
+        )}</td>
+          <td ${textStyle}>${escapeHTML(k.Tanggal_Akhir_Kontrak || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.Status_Aktif || "Aktif")}</td>
+          <td ${textStyle}>${escapeHTML(k.Tanggal_Resign || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.No_BPJS_Kesehatan || "-")}</td>
+          <td ${textStyle}>${escapeHTML(
+          k.No_BPJS_Ketenagakerjaan || "-"
+        )}</td>
+          <td ${textStyle}>${escapeHTML(k.Sertifikat_Khusus || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.Expired_Sertifikat || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.Alamat_Domisili || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.Email || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.No_HP_Staff || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.No_HP_Darurat || "-")}</td>
+          <td ${textStyle}>${escapeHTML(k.Ukuran_Seragam || "-")}</td>
+          <td ${numStyle}>${Number(k.Sisa_Cuti_Tahunan || 0)}</td>
+          <td ${numStyle}>${Number(k.Sisa_DP || 0)}</td>
+        </tr>`;
+      })
+      .join("");
 
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const excelHtml = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:x="urn:schemas-microsoft-com:office:excel"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="utf-8" />
+        <!--[if gte mso 9]>
+        <xml>
+          <x:ExcelWorkbook>
+            <x:ExcelWorksheets>
+              <x:ExcelWorksheet>
+                <x:Name>Database Karyawan Audit</x:Name>
+                <x:WorksheetOptions>
+                  <x:DisplayGridlines/>
+                </x:WorksheetOptions>
+              </x:ExcelWorksheet>
+            </x:ExcelWorksheets>
+          </x:ExcelWorkbook>
+        </xml>
+        <![endif]-->
+      </head>
+      <body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">
+        <table>
+          <tr>
+            <td colspan="10" style="font-size:14pt;font-weight:bold;color:#0f172a;padding:6px 0;">
+              LAPORAN DATABASE KARYAWAN &amp; SALDO CUTI - ASTON TANJUNGPINANG
+            </td>
+          </tr>
+          <tr>
+            <td colspan="10" style="font-size:10pt;color:#475569;padding-bottom:10px;">
+              Tanggal Export: ${escapeHTML(
+                formatDateID(getTodayStr())
+              )} | Total Data: ${karyawanList.length} Karyawan
+            </td>
+          </tr>
+        </table>
+        <table style="border-collapse:collapse;">
+          <thead>
+            <tr>${tableHeaderHtml}</tr>
+          </thead>
+          <tbody>
+            ${tableRowsHtml}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob(["\uFEFF" + excelHtml], {
+      type: "application/vnd.ms-excel;charset=utf-8;",
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `Laporan_Audit_HR_Aston_Tanjungpinang_${getTodayStr()}.csv`;
+    link.download = `Database_Karyawan_Audit_Aston_Tanjungpinang_${getTodayStr()}.xls`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -644,6 +680,7 @@ export default function HotelHRISPage() {
         action: "ajukanCuti",
         data: {
           ID_Karyawan: user.ID_Karyawan,
+          PIC_Pengganti: "-",
           ...formCuti,
         },
       });
@@ -654,7 +691,6 @@ export default function HotelHRISPage() {
           Tanggal_Mulai: "",
           Tanggal_Selesai: "",
           Jumlah_Hari: 1,
-          PIC_Pengganti: "",
           Alasan: "",
         });
         fetchDashboard(user.ID_Karyawan, user.Role);
@@ -794,7 +830,7 @@ export default function HotelHRISPage() {
   }
 
   // =========================================================================
-  // FILTER DATA & PERHITUNGAN SALDO AMAN (ANTI-KOSONG)
+  // FILTER DATA & PERHITUNGAN SALDO AMAN
   // =========================================================================
   const saldoCutiSaya = Number(user.Sisa_Cuti_Tahunan || 0);
   const saldoDPSaya = Number(user.Sisa_DP || 0);
@@ -829,7 +865,6 @@ export default function HotelHRISPage() {
     (p) => p.Status === "Pending HOD" || p.Status === "Pending GM"
   ).length;
 
-  // Data pribadi milik user yang sedang login (termasuk saat HR membuka Mode Portal Pribadi)
   const myPersonalPengajuan = pengajuanList.filter(
     (p) => String(p.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
   );
@@ -880,7 +915,6 @@ export default function HotelHRISPage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
-            {/* PEMISAH WORKSPACE KHUSUS HR: ADMIN HR VS PORTAL PRIBADI */}
             {isHR && (
               <div className="bg-slate-800 p-1 rounded-xl flex items-center border border-slate-700">
                 <button
@@ -928,7 +962,7 @@ export default function HotelHRISPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
         {/* RINGKASAN METRIK ATAS */}
         {isHRAdminView ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
               <p className="text-xs font-bold text-slate-400 uppercase">
                 Karyawan Aktif Hotel
@@ -967,18 +1001,8 @@ export default function HotelHRISPage() {
                 {expiryAlerts.length} Staf
               </p>
             </div>
-
-            <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
-              <p className="text-xs font-bold text-slate-400 uppercase">
-                Accrual Cuti Tahunan
-              </p>
-              <p className="text-2xl font-black text-amber-600 mt-1">
-                +1,25 Hr / Tgl 10
-              </p>
-            </div>
           </div>
         ) : (
-          /* Tampilan Kartu Profil & Saldo Pribadi (Berlaku untuk Staff, HOD, GM, dan HR saat Mode Portal Pribadi) */
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
             <div className="md:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center gap-5">
               {user.Link_Foto ? (
@@ -1213,19 +1237,11 @@ export default function HotelHRISPage() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
-                  onClick={handleExportAuditCSV}
-                  className="bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
-                  title="Unduh Rekap Database Karyawan untuk Audit"
+                  onClick={handleExportAuditExcel}
+                  className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-sm"
+                  title="Unduh Rekap Database Karyawan Format Excel (.xls)"
                 >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-400" /> Export
-                  Audit CSV
-                </button>
-                <button
-                  onClick={handleRunAccrual}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
-                >
-                  <CalendarPlus className="w-4 h-4" /> +1.25 Cuti Bulanan (Tgl
-                  10)
+                  <FileSpreadsheet className="w-4 h-4" /> Export Audit Excel
                 </button>
                 <button
                   onClick={() => {
@@ -1644,9 +1660,6 @@ export default function HotelHRISPage() {
                           <p className="text-[11px] text-slate-500">
                             {p.Departemen} • ID: {p.ID_Karyawan}
                           </p>
-                          <p className="text-[10px] text-slate-400">
-                            Pengganti: {p.PIC_Pengganti || "-"}
-                          </p>
                         </td>
 
                         <td className="py-3.5 px-4">
@@ -1872,7 +1885,6 @@ export default function HotelHRISPage() {
                   <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
                     <th className="py-3.5 px-4">Nama Pemohon</th>
                     <th className="py-3.5 px-4">Jenis & Jadwal</th>
-                    <th className="py-3.5 px-4">PIC Pengganti</th>
                     <th className="py-3.5 px-4">Status Saat Ini</th>
                     <th className="py-3.5 px-4 text-right">Keputusan Anda</th>
                   </tr>
@@ -1881,7 +1893,7 @@ export default function HotelHRISPage() {
                   {teamApprovalList.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={4}
                         className="py-8 text-center text-slate-400"
                       >
                         Tidak ada pengajuan tim yang menunggu persetujuan Anda.
@@ -1915,9 +1927,6 @@ export default function HotelHRISPage() {
                             <p className="text-[11px] text-slate-500 italic">
                               &ldquo;{p.Alasan}&rdquo;
                             </p>
-                          </td>
-                          <td className="py-3.5 px-4 font-semibold text-slate-700">
-                            {p.PIC_Pengganti || "-"}
                           </td>
                           <td className="py-3.5 px-4">
                             {renderStatusBadge(p.Status)}
@@ -2075,26 +2084,6 @@ export default function HotelHRISPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-slate-50"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
-                  Rekan Pengganti Shift (PIC Back-up)
-                </label>
-                <select
-                  value={formCuti.PIC_Pengganti}
-                  onChange={(e) =>
-                    setFormCuti({ ...formCuti, PIC_Pengganti: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                >
-                  <option value="">-- Pilih Rekan Satu Departemen --</option>
-                  {rekanDept.map((r) => (
-                    <option key={r.ID_Karyawan} value={r.Nama_Lengkap}>
-                      {r.Nama_Lengkap} ({r.Jabatan})
-                    </option>
-                  ))}
-                </select>
               </div>
 
               <div>
@@ -2305,7 +2294,6 @@ export default function HotelHRISPage() {
             </h2>
 
             <form onSubmit={handleSaveKaryawan} className="mt-5 space-y-4">
-              {/* Upload Foto */}
               <div className="flex items-center gap-4 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                 {fotoPreview ? (
                   <img
@@ -2331,7 +2319,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* Identitas Dasar */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -2371,7 +2358,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* Departemen & Jabatan */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -2414,7 +2400,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* 1. Alamat Domisili Saat Ini */}
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">
                   Alamat Domisili Saat Ini (Standar Audit Hotel) *
@@ -2434,7 +2419,6 @@ export default function HotelHRISPage() {
                 />
               </div>
 
-              {/* Kontak */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -2470,7 +2454,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* 4. Status Kerja, Tanggal Join & Tanggal Habis Kontrak */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -2535,7 +2518,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* 2. Tanggal Lahir, Jenis Kelamin & Keluarga */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -2668,7 +2650,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* 3. NIK KTP & No. BPJS Kesehatan & BPJS Ketenagakerjaan */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -2722,7 +2703,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* 5. Kontak Darurat & Masa Berlaku Sertifikat */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -2775,7 +2755,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* Status Keaktifan (Aktif / Resign) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-blue-50/70 p-3.5 rounded-2xl border border-blue-200">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -2814,7 +2793,6 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              {/* Saldo, PIN & Role Hierarki */}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
