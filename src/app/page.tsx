@@ -26,6 +26,8 @@ import {
   UserCog,
   User,
   Mail,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 const SCRIPT_URL =
@@ -305,6 +307,8 @@ export default function HotelHRISPage() {
   const [showKaryawanModal, setShowKaryawanModal] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [fotoPreview, setFotoPreview] = useState<string>("");
+  const [showPinModal, setShowPinModal] = useState(false);
+
   const [formKaryawan, setFormKaryawan] = useState({
     ID_Karyawan: "",
     NIK_KTP: "",
@@ -685,7 +689,6 @@ export default function HotelHRISPage() {
     URL.revokeObjectURL(url);
   };
 
-  // EXPORT REPORT KHUSUS KONTRAK DW / PKWT BERAKHIR
   const handleExportContractReportExcel = (rows: Karyawan[]) => {
     const headers = [
       "ID Karyawan",
@@ -1393,6 +1396,7 @@ export default function HotelHRISPage() {
                   onClick={() => {
                     setIsEditMode(false);
                     setFotoPreview("");
+                    setShowPinModal(false);
                     setFormKaryawan({
                       ID_Karyawan: "",
                       NIK_KTP: "",
@@ -1502,8 +1506,7 @@ export default function HotelHRISPage() {
                                 )}
                               </div>
                               <p className="text-[11px] text-slate-500">
-                                ID: <strong>{emp.ID_Karyawan}</strong> • PIN:{" "}
-                                {emp.PIN_Login}
+                                ID: <strong>{emp.ID_Karyawan}</strong>
                               </p>
                               <p className="text-[10px] text-slate-400">
                                 NIK: {emp.NIK_KTP || "-"} •{" "}
@@ -1614,6 +1617,7 @@ export default function HotelHRISPage() {
                             <button
                               onClick={() => {
                                 setIsEditMode(true);
+                                setShowPinModal(false);
                                 setFotoPreview(
                                   getDirectDriveImageUrl(emp.Link_Foto)
                                 );
@@ -1700,8 +1704,8 @@ export default function HotelHRISPage() {
                   (≤ 30 Hari)
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Otomatis mengirimkan notifikasi kontrak DW/PKWT berakhir dan
-                  ulang tahun karyawan ke email HR Manager.
+                  Reminder ulang tahun karyawan & kontrak DW/PKWT berakhir
+                  dikirim eksklusif ke email HR Manager.
                 </p>
               </div>
 
@@ -2675,8 +2679,9 @@ export default function HotelHRISPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                  Email (HOD/GM: Approval Cuti/DP • HR Mgr: Reminder Ultah & Kontrak)
-              </label>
+                    Email (HOD/GM: Approval Cuti/DP • HR Mgr: Reminder Ultah &
+                    Kontrak)
+                  </label>
                   <input
                     type="email"
                     placeholder="nama@astonhotelsinternational.com"
@@ -3083,20 +3088,36 @@ export default function HotelHRISPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    PIN Login
+                    PIN Login (Privasi)
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={formKaryawan.PIN_Login}
-                    onChange={(e) =>
-                      setFormKaryawan({
-                        ...formKaryawan,
-                        PIN_Login: e.target.value,
-                      })
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPinModal ? "text" : "password"}
+                      required
+                      autoComplete="new-password"
+                      placeholder="••••••"
+                      value={formKaryawan.PIN_Login}
+                      onChange={(e) =>
+                        setFormKaryawan({
+                          ...formKaryawan,
+                          PIN_Login: e.target.value,
+                        })
+                      }
+                      className="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white tracking-widest"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPinModal((prev) => !prev)}
+                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"
+                      title={showPinModal ? "Sembunyikan PIN" : "Lihat PIN"}
+                    >
+                      {showPinModal ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
