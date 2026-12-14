@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 
 // TEMPELKAN URL WEB APP APPS SCRIPT ANDA DI DALAM TANDA KUTIP DI BAWAH INI:
-const SCRIPT_URL = "TEMPEL_URL_WEB_APP_ANDA_DI_SINI";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3pL4ecnZMa64gR4S_kXO6TnzKKSPRQSrHIYRx5Vsran2H7L_Yl9BeedlnOsq5S1ORVg/exec";
 
 const DEPARTEMEN_HOTEL = [
   "Executive Office",
