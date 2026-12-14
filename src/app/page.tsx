@@ -844,24 +844,18 @@ export default function HotelHRISPage() {
   const saldoCutiSaya = Number(user.Sisa_Cuti_Tahunan || 0);
   const saldoDPSaya = Number(user.Sisa_DP || 0);
 
-  // Kalkulasi dinamis untuk Ringkasan Saldo pada Form Pengajuan Cuti / DP
   const isJenisDP = formCuti.Jenis_Cuti === "Day Off Payment (DP)";
   const isJenisCutiTahunan = formCuti.Jenis_Cuti === "Cuti Tahunan";
   const isJenisKlaimDP =
     formCuti.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
-  const isSaldoTracked = isJenisCutiTahunan || isJenisDP || isJenisKlaimDP;
 
   const saldoTersediaSaatIni = isJenisCutiTahunan
     ? saldoCutiSaya
-    : isJenisDP || isJenisKlaimDP
-    ? saldoDPSaya
-    : saldoCutiSaya;
+    : saldoDPSaya;
 
   const estimasiSisaJikaDisetujui = isJenisKlaimDP
     ? saldoTersediaSaatIni + Number(formCuti.Jumlah_Hari || 0)
-    : isJenisCutiTahunan || isJenisDP
-    ? saldoTersediaSaatIni - Number(formCuti.Jumlah_Hari || 0)
-    : saldoTersediaSaatIni;
+    : saldoTersediaSaatIni - Number(formCuti.Jumlah_Hari || 0);
 
   const isSaldoKurang =
     (isJenisCutiTahunan || isJenisDP) && estimasiSisaJikaDisetujui < 0;
@@ -907,12 +901,6 @@ export default function HotelHRISPage() {
   const myPersonalDP = dpDetails.filter(
     (d) => String(d.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
   );
-
-  const isEligibleDP =
-    String(user.Status_Karyawan || "").toUpperCase().includes("PKWTT") ||
-    String(user.Status_Karyawan || "").toUpperCase().includes("PKWT") ||
-    String(user.Status_Karyawan || "").toUpperCase().includes("TETAP") ||
-    String(user.Status_Karyawan || "").toUpperCase().includes("KONTRAK");
 
   const statusNextApprover =
     userRole === "HOD" || userRole === "HR"
@@ -2046,16 +2034,8 @@ export default function HotelHRISPage() {
                   >
                     Day Off Payment / DP (Sisa: {saldoDPSaya.toFixed(2)} Hari)
                   </option>
-                  {isEligibleDP && (
-                    <option value="Klaim Saldo DP (Masuk Hari Libur)">
-                      Pengajuan Saldo DP (Masuk Kerja di Hari Libur / PH)
-                    </option>
-                  )}
-                  <option value="Cuti Sakit (Surat Dokter)">
-                    Cuti Sakit (Lampirkan Surat Dokter)
-                  </option>
-                  <option value="Izin Khusus (Menikah/Duka/dll)">
-                    Izin Khusus (Menikah / Keluarga Inti Meninggal / Melahirkan)
+                  <option value="Klaim Saldo DP (Masuk Hari Libur)">
+                    Pengajuan Saldo DP (Masuk Kerja di Hari Libur / PH)
                   </option>
                 </select>
               </div>
@@ -2136,62 +2116,49 @@ export default function HotelHRISPage() {
                   </span>
                 </div>
 
-                {isSaldoTracked ? (
-                  <>
-                    <div className="grid grid-cols-12 items-center">
-                      <span className="col-span-7 text-slate-600 font-medium">
-                        {isJenisDP || isJenisKlaimDP
-                          ? "Saldo DP Tersedia Saat Ini"
-                          : "Saldo Cuti Tersedia Saat Ini"}
-                      </span>
-                      <span className="col-span-5 font-bold text-slate-900">
-                        : {saldoTersediaSaatIni.toFixed(2)}
-                      </span>
-                    </div>
+                <div className="grid grid-cols-12 items-center">
+                  <span className="col-span-7 text-slate-600 font-medium">
+                    {isJenisDP || isJenisKlaimDP
+                      ? "Saldo DP Tersedia Saat Ini"
+                      : "Saldo Cuti Tersedia Saat Ini"}
+                  </span>
+                  <span className="col-span-5 font-bold text-slate-900">
+                    : {saldoTersediaSaatIni.toFixed(2)}
+                  </span>
+                </div>
 
-                    <div className="grid grid-cols-12 items-center pt-1.5 border-t border-slate-200/80">
-                      <span className="col-span-7 text-slate-700 font-semibold">
-                        {isJenisKlaimDP
-                          ? `Estimasi Saldo DP Jika Disetujui${
-                              periodePengajuanLabel
-                                ? ` (${periodePengajuanLabel})`
-                                : ""
-                            }`
-                          : `Sisa Saldo Jika Disetujui${
-                              periodePengajuanLabel
-                                ? ` (${periodePengajuanLabel})`
-                                : ""
-                            }`}
-                      </span>
-                      <span
-                        className={`col-span-5 font-black text-sm ${
-                          isSaldoKurang
-                            ? "text-rose-600"
-                            : isJenisKlaimDP
-                            ? "text-amber-600"
-                            : "text-emerald-600"
+                <div className="grid grid-cols-12 items-center pt-1.5 border-t border-slate-200/80">
+                  <span className="col-span-7 text-slate-700 font-semibold">
+                    {isJenisKlaimDP
+                      ? `Estimasi Saldo DP Jika Disetujui${
+                          periodePengajuanLabel
+                            ? ` (${periodePengajuanLabel})`
+                            : ""
+                        }`
+                      : `Sisa Saldo Jika Disetujui${
+                          periodePengajuanLabel
+                            ? ` (${periodePengajuanLabel})`
+                            : ""
                         }`}
-                      >
-                        : {estimasiSisaJikaDisetujui.toFixed(2)}
-                      </span>
-                    </div>
+                  </span>
+                  <span
+                    className={`col-span-5 font-black text-sm ${
+                      isSaldoKurang
+                        ? "text-rose-600"
+                        : isJenisKlaimDP
+                        ? "text-amber-600"
+                        : "text-emerald-600"
+                    }`}
+                  >
+                    : {estimasiSisaJikaDisetujui.toFixed(2)}
+                  </span>
+                </div>
 
-                    {isSaldoKurang && (
-                      <p className="text-[11px] text-rose-600 font-semibold pt-1">
-                        Perhatian: Jumlah hari pengajuan melebihi saldo yang
-                        tersedia saat ini.
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <div className="grid grid-cols-12 items-center pt-1 border-t border-slate-200/80">
-                    <span className="col-span-7 text-slate-600 font-medium">
-                      Potongan Saldo Cuti / DP
-                    </span>
-                    <span className="col-span-5 font-bold text-slate-700">
-                      : 0.00 (Tidak memotong saldo cuti)
-                    </span>
-                  </div>
+                {isSaldoKurang && (
+                  <p className="text-[11px] text-rose-600 font-semibold pt-1">
+                    Perhatian: Jumlah hari pengajuan melebihi saldo yang
+                    tersedia saat ini.
+                  </p>
                 )}
               </div>
 
