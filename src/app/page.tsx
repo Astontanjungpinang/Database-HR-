@@ -26,7 +26,12 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 
-const SCRIPT_URL = process.env.NEXT_PUBLIC_HRIS_URL || "";
+const SCRIPT_URL = (
+  process.env.NEXT_PUBLIC_HRIS_URL ||
+  process.env.NEXT_PUBLIC_GAS_URL ||
+  process.env.NEXT_PUBLIC_SCRIPT_URL ||
+  ""
+).trim();
 
 const DEPARTEMEN_HOTEL = [
   "Executive Office",
@@ -325,6 +330,33 @@ export default function HotelHRISPage() {
   const isHR = userRole === "HR";
   const isHODorGM = userRole === "HOD" || userRole === "GM";
 
+  // Helper komunikasi bebas-CORS dengan Google Apps Script Web App
+  const postToGAS = async (payload: Record<string, unknown>) => {
+    if (!SCRIPT_URL) {
+      throw new Error(
+        "URL Google Apps Script (NEXT_PUBLIC_HRIS_URL) belum terbaca. Pastikan file .env.local / Environment Variable Vercel sudah diatur lalu restart/redeploy."
+      );
+    }
+
+    const res = await fetch(SCRIPT_URL, {
+      method: "POST",
+      redirect: "follow",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error(
+        "Server mengembalikan format tidak valid. Pastikan akses Web App Apps Script diatur ke 'Anyone' (Siapa saja)."
+      );
+    }
+  };
+
   useEffect(() => {
     if (formCuti.Tanggal_Mulai && formCuti.Tanggal_Selesai) {
       const start = new Date(formCuti.Tanggal_Mulai);
@@ -340,15 +372,11 @@ export default function HotelHRISPage() {
   const fetchDashboard = async (empId: string, role: string) => {
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "getDashboardData",
-          id_karyawan: empId,
-          role: role,
-        }),
+      const json = await postToGAS({
+        action: "getDashboardData",
+        id_karyawan: empId,
+        role: role,
       });
-      const json = await res.json();
       if (json.success) {
         setUser(json.currentUser);
         if (String(json.currentUser.Role).toUpperCase() === "HR") {
@@ -376,15 +404,11 @@ export default function HotelHRISPage() {
     setErrorMsg("");
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "login",
-          id_karyawan: loginId,
-          pin: loginPin,
-        }),
+      const json = await postToGAS({
+        action: "login",
+        id_karyawan: loginId,
+        pin: loginPin,
       });
-      const json = await res.json();
       if (json.success) {
         const r = String(json.user.Role || "STAFF").toUpperCase();
         setUser(json.user);
@@ -399,8 +423,12 @@ export default function HotelHRISPage() {
       } else {
         setErrorMsg(json.message || "Gagal masuk sistem");
       }
-    } catch {
-      setErrorMsg("Koneksi ke server Google Sheets gagal.");
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Koneksi ke server Google Sheets gagal.";
+      setErrorMsg(msg);
     } finally {
       setLoading(false);
     }
@@ -423,22 +451,20 @@ export default function HotelHRISPage() {
     if (!user) return;
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "saveKaryawan",
-          requester_id: user.ID_Karyawan,
-          data: { ...formKaryawan, isEdit: isEditMode },
-        }),
+      const json = await postToGAS({
+        action: "saveKaryawan",
+        requester_id: user.ID_Karyawan,
+        data: { ...formKaryawan, isEdit: isEditMode },
       });
-      const json = await res.json();
       alert(json.message);
       if (json.success) {
         setShowKaryawanModal(false);
         fetchDashboard(user.ID_Karyawan, user.Role);
       }
-    } catch {
-      alert("Gagal menyimpan data karyawan.");
+    } catch (err) {
+      alert(
+        err instanceof Error ? err.message : "Gagal menyimpan data karyawan."
+      );
     } finally {
       setLoading(false);
     }
@@ -454,17 +480,15 @@ export default function HotelHRISPage() {
       return;
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "deleteKaryawan",
-          requester_id: user.ID_Karyawan,
-          id_karyawan: emp.ID_Karyawan,
-        }),
+      const json = await postToGAS({
+        action: "deleteKaryawan",
+        requester_id: user.ID_Karyawan,
+        id_karyawan: emp.ID_Karyawan,
       });
-      const json = await res.json();
       alert(json.message);
       if (json.success) fetchDashboard(user.ID_Karyawan, user.Role);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menghapus data.");
     } finally {
       setLoading(false);
     }
@@ -480,16 +504,14 @@ export default function HotelHRISPage() {
       return;
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "runAccrual",
-          requester_id: user.ID_Karyawan,
-        }),
+      const json = await postToGAS({
+        action: "runAccrual",
+        requester_id: user.ID_Karyawan,
       });
-      const json = await res.json();
       alert(json.message);
       if (json.success) fetchDashboard(user.ID_Karyawan, user.Role);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menjalankan accrual.");
     } finally {
       setLoading(false);
     }
@@ -586,17 +608,13 @@ export default function HotelHRISPage() {
 
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "ajukanCuti",
-          data: {
-            ID_Karyawan: user.ID_Karyawan,
-            ...formCuti,
-          },
-        }),
+      const json = await postToGAS({
+        action: "ajukanCuti",
+        data: {
+          ID_Karyawan: user.ID_Karyawan,
+          ...formCuti,
+        },
       });
-      const json = await res.json();
       alert(json.message);
       if (json.success) {
         setFormCuti({
@@ -609,6 +627,8 @@ export default function HotelHRISPage() {
         });
         fetchDashboard(user.ID_Karyawan, user.Role);
       }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal mengirim pengajuan.");
     } finally {
       setLoading(false);
     }
@@ -628,19 +648,17 @@ export default function HotelHRISPage() {
 
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "prosesCuti",
-          requester_id: user.ID_Karyawan,
-          id_pengajuan: idPengajuan,
-          status: decision,
-          catatan_hr: catatan,
-        }),
+      const json = await postToGAS({
+        action: "prosesCuti",
+        requester_id: user.ID_Karyawan,
+        id_pengajuan: idPengajuan,
+        status: decision,
+        catatan_hr: catatan,
       });
-      const json = await res.json();
       alert(json.message);
       if (json.success) fetchDashboard(user.ID_Karyawan, user.Role);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal memproses persetujuan.");
     } finally {
       setLoading(false);
     }
@@ -651,23 +669,21 @@ export default function HotelHRISPage() {
     if (!user || !adjustTarget) return;
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "adjustSaldo",
-          requester_id: user.ID_Karyawan,
-          data: {
-            ID_Karyawan: adjustTarget.ID_Karyawan,
-            ...adjustForm,
-          },
-        }),
+      const json = await postToGAS({
+        action: "adjustSaldo",
+        requester_id: user.ID_Karyawan,
+        data: {
+          ID_Karyawan: adjustTarget.ID_Karyawan,
+          ...adjustForm,
+        },
       });
-      const json = await res.json();
       alert(json.message);
       if (json.success) {
         setShowAdjustModal(false);
         fetchDashboard(user.ID_Karyawan, user.Role);
       }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menyesuaikan saldo.");
     } finally {
       setLoading(false);
     }
@@ -694,7 +710,7 @@ export default function HotelHRISPage() {
 
           <form onSubmit={handleLogin} className="p-8 space-y-5">
             {errorMsg && (
-              <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-sm font-medium">
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-xs font-medium leading-relaxed">
                 {errorMsg}
               </div>
             )}
