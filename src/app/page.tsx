@@ -25,6 +25,7 @@ import {
   FileSpreadsheet,
   UserCog,
   User,
+  Mail,
 } from "lucide-react";
 
 const SCRIPT_URL =
@@ -298,6 +299,7 @@ export default function HotelHRISPage() {
   const [activeTab, setActiveTab] = useState<string>("karyawan");
   const [filterDept, setFilterDept] = useState("Semua");
   const [filterStatusAktif, setFilterStatusAktif] = useState("Aktif");
+  const [filterContractType, setFilterContractType] = useState("Semua");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [showKaryawanModal, setShowKaryawanModal] = useState(false);
@@ -403,7 +405,7 @@ export default function HotelHRISPage() {
     try {
       const json = await callGAS({
         action: "getDashboardData",
-        id_karyawan: empId,
+        id_karyawan: String(empId).trim(),
         role: role,
       });
       if (json.success) {
@@ -432,10 +434,11 @@ export default function HotelHRISPage() {
     setErrorMsg("");
     setLoading(true);
     try {
+      const cleanLoginId = String(loginId).trim();
       const json = await callGAS({
         action: "login",
-        id_karyawan: loginId,
-        pin: loginPin,
+        id_karyawan: cleanLoginId,
+        pin: String(loginPin).trim(),
       });
       if (json.success) {
         const r = String(json.user.Role || "STAFF").toUpperCase();
@@ -492,8 +495,12 @@ export default function HotelHRISPage() {
       const cleanUrl = SCRIPT_URL.trim();
       const payload = {
         action: "saveKaryawan",
-        requester_id: user.ID_Karyawan,
-        data: { ...formKaryawan, isEdit: isEditMode },
+        requester_id: String(user.ID_Karyawan).trim(),
+        data: {
+          ...formKaryawan,
+          ID_Karyawan: String(formKaryawan.ID_Karyawan).trim(),
+          isEdit: isEditMode,
+        },
       };
 
       await fetch(cleanUrl, {
@@ -534,6 +541,24 @@ export default function HotelHRISPage() {
       if (json.success) fetchDashboard(user.ID_Karyawan, user.Role);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal menghapus data.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTriggerDailyHRReport = async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const json = await callGAS({
+        action: "triggerDailyHRReport",
+        requester_id: user.ID_Karyawan,
+      });
+      alert(json.message);
+    } catch (err) {
+      alert(
+        err instanceof Error ? err.message : "Gagal mengirim report harian HR."
+      );
     } finally {
       setLoading(false);
     }
@@ -625,23 +650,7 @@ export default function HotelHRISPage() {
       <html xmlns:o="urn:schemas-microsoft-com:office:office"
             xmlns:x="urn:schemas-microsoft-com:office:excel"
             xmlns="http://www.w3.org/TR/REC-html40">
-      <head>
-        <meta charset="utf-8" />
-        <!--[if gte mso 9]>
-        <xml>
-          <x:ExcelWorkbook>
-            <x:ExcelWorksheets>
-              <x:ExcelWorksheet>
-                <x:Name>Database Karyawan Audit</x:Name>
-                <x:WorksheetOptions>
-                  <x:DisplayGridlines/>
-                </x:WorksheetOptions>
-              </x:ExcelWorksheet>
-            </x:ExcelWorksheets>
-          </x:ExcelWorkbook>
-        </xml>
-        <![endif]-->
-      </head>
+      <head><meta charset="utf-8" /></head>
       <body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">
         <table>
           <tr>
@@ -658,12 +667,8 @@ export default function HotelHRISPage() {
           </tr>
         </table>
         <table style="border-collapse:collapse;">
-          <thead>
-            <tr>${tableHeaderHtml}</tr>
-          </thead>
-          <tbody>
-            ${tableRowsHtml}
-          </tbody>
+          <thead><tr>${tableHeaderHtml}</tr></thead>
+          <tbody>${tableRowsHtml}</tbody>
         </table>
       </body>
       </html>
@@ -676,6 +681,85 @@ export default function HotelHRISPage() {
     const link = document.createElement("a");
     link.href = url;
     link.download = `Database_Karyawan_Audit_Aston_Tanjungpinang_${getTodayStr()}.xls`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // EXPORT REPORT KHUSUS KONTRAK DW / PKWT BERAKHIR
+  const handleExportContractReportExcel = (rows: Karyawan[]) => {
+    const headers = [
+      "ID Karyawan",
+      "Nama Lengkap",
+      "Departemen",
+      "Jabatan",
+      "Status Kerja (DW/PKWT)",
+      "Tanggal Join",
+      "Tanggal Berakhir Kontrak",
+      "Sisa Hari / Status",
+      "No. HP Staff",
+      "Email",
+    ];
+
+    const headerHtml = headers
+      .map(
+        (h) =>
+          `<th style="background-color:#7f1d1d;color:#ffffff;font-weight:bold;border:1px solid #cbd5e1;padding:8px 10px;">${escapeHTML(
+            h
+          )}</th>`
+      )
+      .join("");
+
+    const rowsHtml = rows
+      .map((k) => {
+        const dKontrak = getDaysUntil(k.Tanggal_Akhir_Kontrak);
+        const statusKeterangan =
+          dKontrak === null
+            ? "-"
+            : dKontrak < 0
+            ? `SUDAH BERAKHIR (${Math.abs(dKontrak)} hari lalu)`
+            : dKontrak === 0
+            ? "BERAKHIR HARI INI"
+            : `Akan Berakhir dalam ${dKontrak} Hari`;
+        const cellStyle = `style="border:1px solid #cbd5e1;padding:6px 8px;mso-number-format:'\\@';"`;
+
+        return `<tr>
+          <td ${cellStyle}>${escapeHTML(k.ID_Karyawan)}</td>
+          <td ${cellStyle}>${escapeHTML(k.Nama_Lengkap)}</td>
+          <td ${cellStyle}>${escapeHTML(k.Departemen)}</td>
+          <td ${cellStyle}>${escapeHTML(k.Jabatan)}</td>
+          <td ${cellStyle}>${escapeHTML(k.Status_Karyawan)}</td>
+          <td ${cellStyle}>${escapeHTML(k.Tanggal_Join || "-")}</td>
+          <td ${cellStyle}>${escapeHTML(k.Tanggal_Akhir_Kontrak || "-")}</td>
+          <td ${cellStyle}>${escapeHTML(statusKeterangan)}</td>
+          <td ${cellStyle}>${escapeHTML(k.No_HP_Staff || "-")}</td>
+          <td ${cellStyle}>${escapeHTML(k.Email || "-")}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const excelHtml = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:x="urn:schemas-microsoft-com:office:excel"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head><meta charset="utf-8" /></head>
+      <body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">
+        <h3 style="color:#7f1d1d;">REPORT MONITORING KONTRAK DW & PKWT BERAKHIR - ASTON TANJUNGPINANG</h3>
+        <p>Tanggal Cetak: ${escapeHTML(formatDateID(getTodayStr()))}</p>
+        <table style="border-collapse:collapse;">
+          <thead><tr>${headerHtml}</tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob(["\uFEFF" + excelHtml], {
+      type: "application/vnd.ms-excel;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Report_Kontrak_DW_PKWT_Aston_Tanjungpinang_${getTodayStr()}.xls`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -697,7 +781,7 @@ export default function HotelHRISPage() {
       const json = await callGAS({
         action: "ajukanCuti",
         data: {
-          ID_Karyawan: user.ID_Karyawan,
+          ID_Karyawan: String(user.ID_Karyawan).trim(),
           PIC_Pengganti: "-",
           ...formCuti,
         },
@@ -808,7 +892,7 @@ export default function HotelHRISPage() {
               <input
                 type="text"
                 required
-                placeholder="Contoh: 00075 atau HTL-001"
+                placeholder="Contoh: 00075 atau 0003"
                 value={loginId}
                 onChange={(e) => setLoginId(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-slate-800 font-semibold"
@@ -889,10 +973,25 @@ export default function HotelHRISPage() {
     if (String(k.Status_Aktif || "Aktif") === "Resign") return false;
     const dKontrak = getDaysUntil(k.Tanggal_Akhir_Kontrak);
     const dCert = getDaysUntil(k.Expired_Sertifikat);
-    return (
-      (dKontrak !== null && dKontrak <= 30) || (dCert !== null && dCert <= 30)
-    );
+    const matchAlert =
+      (dKontrak !== null && dKontrak <= 30) || (dCert !== null && dCert <= 30);
+    if (!matchAlert) return false;
+    if (filterContractType === "DW") {
+      return String(k.Status_Karyawan || "").toLowerCase().includes("daily");
+    }
+    if (filterContractType === "PKWT") {
+      return String(k.Status_Karyawan || "").toLowerCase().includes("pkwt");
+    }
+    return true;
   });
+
+  const dwExpiredCount = karyawanList.filter((k) => {
+    if (String(k.Status_Aktif || "Aktif") === "Resign") return false;
+    if (!String(k.Status_Karyawan || "").toLowerCase().includes("daily"))
+      return false;
+    const dKontrak = getDaysUntil(k.Tanggal_Akhir_Kontrak);
+    return dKontrak !== null && dKontrak <= 30;
+  }).length;
 
   const pendingHRCount = pengajuanList.filter(
     (p) => p.Status === "Pending HR"
@@ -911,7 +1010,6 @@ export default function HotelHRISPage() {
     (d) => String(d.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
   );
 
-  // ALUR PERSETUJUAN BERDASARKAN HIERARKI JABATAN
   const statusNextApprover = isHRAdmin
     ? "HR Manager (Final Approval)"
     : isHRManager || userRole === "HOD"
@@ -994,7 +1092,7 @@ export default function HotelHRISPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 space-y-6">
         {/* RINGKASAN METRIK ATAS */}
         {isHRAdminView ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
               <p className="text-xs font-bold text-slate-400 uppercase">
                 Karyawan Aktif Hotel
@@ -1023,11 +1121,24 @@ export default function HotelHRISPage() {
 
             <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
               <p className="text-xs font-bold text-slate-400 uppercase">
-                Alert Kontrak / Sertifikat
+                Kontrak DW Habis / ≤30 Hr
               </p>
               <p
                 className={`text-2xl font-black mt-1 ${
-                  expiryAlerts.length > 0 ? "text-rose-600" : "text-emerald-600"
+                  dwExpiredCount > 0 ? "text-rose-600" : "text-emerald-600"
+                }`}
+              >
+                {dwExpiredCount} DW
+              </p>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
+              <p className="text-xs font-bold text-slate-400 uppercase">
+                Total Alert Kontrak / Cert
+              </p>
+              <p
+                className={`text-2xl font-black mt-1 ${
+                  expiryAlerts.length > 0 ? "text-amber-600" : "text-emerald-600"
                 }`}
               >
                 {expiryAlerts.length} Staf
@@ -1141,8 +1252,8 @@ export default function HotelHRISPage() {
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <AlertTriangle className="w-4 h-4 text-rose-500" /> Audit Kontrak
-              & Sertifikat
+              <AlertTriangle className="w-4 h-4 text-rose-500" /> Report Kontrak
+              DW / PKWT & Alert
               {expiryAlerts.length > 0 && (
                 <span className="bg-rose-600 text-white px-2 py-0.5 rounded-full text-[10px]">
                   {expiryAlerts.length}
@@ -1391,7 +1502,8 @@ export default function HotelHRISPage() {
                                 )}
                               </div>
                               <p className="text-[11px] text-slate-500">
-                                ID: {emp.ID_Karyawan} • PIN: {emp.PIN_Login}
+                                ID: <strong>{emp.ID_Karyawan}</strong> • PIN:{" "}
+                                {emp.PIN_Login}
                               </p>
                               <p className="text-[10px] text-slate-400">
                                 NIK: {emp.NIK_KTP || "-"} •{" "}
@@ -1453,7 +1565,7 @@ export default function HotelHRISPage() {
                           </p>
                           <p>
                             HP: <strong>{emp.No_HP_Staff || "-"}</strong> •
-                            Darurat: {emp.No_HP_Darurat || "-"}
+                            Email: <strong>{emp.Email || "-"}</strong>
                           </p>
                           <p className="text-[10px] text-slate-500">
                             BPJS Kes:{" "}
@@ -1464,9 +1576,8 @@ export default function HotelHRISPage() {
                             </strong>
                           </p>
                           <p className="text-[10px] text-slate-400">
-                            {emp.Agama} | {emp.Status_Pernikahan} (
-                            {emp.Jumlah_Anak || 0} Anak) • Seragam:{" "}
-                            {emp.Ukuran_Seragam}
+                            Tgl Lahir: {formatDateID(emp.Tanggal_Lahir)} |{" "}
+                            {emp.Agama} | Seragam: {emp.Ukuran_Seragam}
                           </p>
                         </td>
 
@@ -1523,7 +1634,9 @@ export default function HotelHRISPage() {
                                     emp.Sertifikat_Khusus || "",
                                   PIN_Login: emp.PIN_Login || "123456",
                                   Role:
-                                    emp.Role === "HR" ? "HR_MANAGER" : emp.Role || "STAFF",
+                                    emp.Role === "HR"
+                                      ? "HR_MANAGER"
+                                      : emp.Role || "STAFF",
                                   Sisa_Cuti_Tahunan: Number(
                                     emp.Sisa_Cuti_Tahunan || 0
                                   ),
@@ -1575,27 +1688,55 @@ export default function HotelHRISPage() {
         )}
 
         {/* ================================================================= */}
-        {/* KONTEN TAB HR: AUDIT KONTRAK & SERTIFIKAT (EXPIRY ALERTS)         */}
+        {/* KONTEN TAB HR: REPORT KONTRAK DW / PKWT & NOTIFIKASI HR MANAGER   */}
         {/* ================================================================= */}
         {isHRAdminView && activeTab === "audit_alerts" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div className="p-5 border-b border-slate-200">
-              <h2 className="font-bold text-slate-900 flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-rose-600" />
-                Monitoring Peringatan Dini Kontrak PKWT/DW & Sertifikat Khusus (≤
-                30 Hari)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Daftar karyawan aktif yang masa kontraknya atau masa berlaku
-                sertifikatnya (Food Handler / KTA / K3) akan habis dalam 30 hari
-                atau sudah kedaluwarsa.
-              </p>
+            <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-bold text-slate-900 flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-rose-600" />
+                  Report Monitoring Kontrak DW (Daily Worker), PKWT & Sertifikat
+                  (≤ 30 Hari)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Otomatis mengirimkan notifikasi kontrak DW/PKWT berakhir dan
+                  ulang tahun karyawan ke email HR Manager.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={filterContractType}
+                  onChange={(e) => setFilterContractType(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                >
+                  <option value="Semua">Semua Jenis Kontrak</option>
+                  <option value="DW">Khusus Daily Worker (DW)</option>
+                  <option value="PKWT">Khusus PKWT (Kontrak)</option>
+                </select>
+
+                <button
+                  onClick={() => handleExportContractReportExcel(expiryAlerts)}
+                  className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  <FileSpreadsheet className="w-4 h-4" /> Export Report DW/PKWT
+                </button>
+
+                <button
+                  onClick={handleTriggerDailyHRReport}
+                  disabled={loading}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  <Mail className="w-4 h-4" /> Kirim Email Notif ke HR Manager
+                </button>
+              </div>
             </div>
 
             {expiryAlerts.length === 0 ? (
               <div className="p-10 text-center text-sm text-emerald-700 font-semibold">
-                Seluruh masa kontrak dan sertifikat karyawan aktif dalam kondisi
-                aman (&gt; 30 hari).
+                Seluruh masa kontrak DW/PKWT dan sertifikat karyawan aktif dalam
+                kondisi aman (&gt; 30 hari).
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1603,7 +1744,7 @@ export default function HotelHRISPage() {
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
                       <th className="py-3.5 px-4">Karyawan</th>
-                      <th className="py-3.5 px-4">Departemen & Status</th>
+                      <th className="py-3.5 px-4">Departemen & Status Kerja</th>
                       <th className="py-3.5 px-4">Status Kontrak</th>
                       <th className="py-3.5 px-4">Status Sertifikat Khusus</th>
                     </tr>
@@ -1616,16 +1757,21 @@ export default function HotelHRISPage() {
                       return (
                         <tr key={emp.ID_Karyawan} className="hover:bg-slate-50">
                           <td className="py-3.5 px-4 font-bold text-slate-900">
-                            {emp.Nama_Lengkap} ({emp.ID_Karyawan})
+                            {emp.Nama_Lengkap} (ID: {emp.ID_Karyawan})
                           </td>
                           <td className="py-3.5 px-4">
-                            {emp.Departemen} • {emp.Status_Karyawan}
+                            {emp.Departemen} •{" "}
+                            <span className="font-bold text-slate-700">
+                              {emp.Status_Karyawan}
+                            </span>
                           </td>
                           <td className="py-3.5 px-4">
                             {dKontrak !== null && dKontrak <= 30 ? (
                               <span className="inline-block bg-rose-100 text-rose-700 px-2.5 py-1 rounded-lg font-bold">
                                 {dKontrak < 0
-                                  ? `Expired (${Math.abs(dKontrak)} hr lalu)`
+                                  ? `Berakhir (${Math.abs(dKontrak)} hr lalu)`
+                                  : dKontrak === 0
+                                  ? "Berakhir Hari Ini"
                                   : `Habis dalam ${dKontrak} hari`}{" "}
                                 • {formatDateID(emp.Tanggal_Akhir_Kontrak)}
                               </span>
@@ -1926,7 +2072,7 @@ export default function HotelHRISPage() {
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Setelah Anda klik <strong>Approve</strong>, pengajuan akan
-                otomatis diteruskan ke <strong>HR Manager</strong> untuk
+                otomatis diteruskan ke email <strong>HR Manager</strong> untuk
                 persetujuan akhir dan penyesuaian saldo.
               </p>
             </div>
@@ -2429,7 +2575,7 @@ export default function HotelHRISPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                    ID Karyawan *
+                    ID Karyawan * (Format Teks: 00075, 0003)
                   </label>
                   <input
                     type="text"
@@ -2529,10 +2675,11 @@ export default function HotelHRISPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Email Staff
+                    Email Staff (Untuk Notifikasi Approval & Reminder)
                   </label>
                   <input
                     type="email"
+                    placeholder="nama@astonhotelsinternational.com"
                     value={formKaryawan.Email}
                     onChange={(e) =>
                       setFormKaryawan({
@@ -2608,7 +2755,7 @@ export default function HotelHRISPage() {
                   <label className="block text-xs font-bold text-slate-600 mb-1">
                     {formKaryawan.Status_Karyawan.includes("PKWTT")
                       ? "Akhir Kontrak (Tetap)"
-                      : "Tanggal Habis Kontrak *"}
+                      : "Tanggal Habis Kontrak DW / PKWT *"}
                   </label>
                   <input
                     type="date"
@@ -2646,7 +2793,7 @@ export default function HotelHRISPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Tanggal Lahir
+                    Tanggal Lahir (Notif Ultah HR)
                   </label>
                   <input
                     type="date"
