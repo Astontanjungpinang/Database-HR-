@@ -927,7 +927,7 @@ export default function HotelHRISPage() {
               {loading ? (
                 <RefreshCw className="w-5 h-5 animate-spin" />
               ) : (
-                <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
+                <ShieldCheck className="w-5 h-5 text-emerald-400" />
               )}
               {loading ? "Memverifikasi..." : "Masuk ke Portal HRIS"}
             </button>
@@ -1037,8 +1037,8 @@ export default function HotelHRISPage() {
               <h1 className="font-bold text-base sm:text-lg leading-tight">
                 HOTEL HRIS PORTAL
               </h1>
-              <p className="text-xs text-[#E5C76B] font-medium flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5" />
+              <p className="text-xs text-emerald-400 font-medium flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 {isHR
                   ? `${user.Nama_Lengkap} (${getRoleBadgeLabel(user.Role)} • ${
                       hrWorkspaceMode === "admin"
@@ -1703,24 +1703,28 @@ export default function HotelHRISPage() {
         {/* ================================================================= */}
         {isHRAdminView && activeTab === "audit_alerts" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div>
-                <h2 className="font-bold text-slate-900 flex items-center gap-2">
+            <div className="p-5 border-b border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0 mt-0.5">
                   <AlertTriangle className="w-5 h-5 text-rose-600" />
-                  Report Monitoring Kontrak DW (Daily Worker), PKWT & Sertifikat
-                  (≤ 30 Hari)
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Reminder ulang tahun karyawan & kontrak DW/PKWT berakhir
-                  dikirim eksklusif ke email HR Manager.
-                </p>
+                </div>
+                <div>
+                  <h2 className="font-bold text-sm sm:text-base text-slate-900 leading-snug">
+                    Report Monitoring Kontrak DW (Daily Worker), PKWT &amp;
+                    Sertifikat (≤ 30 Hari)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Reminder ulang tahun karyawan &amp; kontrak DW/PKWT berakhir
+                    dikirim eksklusif ke email HR Manager.
+                  </p>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
                 <select
                   value={filterContractType}
                   onChange={(e) => setFilterContractType(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white whitespace-nowrap"
                 >
                   <option value="Semua">Semua Jenis Kontrak</option>
                   <option value="DW">Khusus Daily Worker (DW)</option>
@@ -1729,17 +1733,18 @@ export default function HotelHRISPage() {
 
                 <button
                   onClick={() => handleExportContractReportExcel(expiryAlerts)}
-                  className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+                  className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
                 >
-                  <FileSpreadsheet className="w-4 h-4" /> Export Report DW/PKWT
+                  <FileSpreadsheet className="w-4 h-4 shrink-0" /> Export
+                  Report DW/PKWT
                 </button>
 
                 <button
                   onClick={handleTriggerDailyHRReport}
                   disabled={loading}
-                  className="bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+                  className="bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
                 >
-                  <Mail className="w-4 h-4 text-[#D4AF37]" />{" "}
+                  <Mail className="w-4 h-4 text-[#D4AF37] shrink-0" />{" "}
                   {loading
                     ? "Mengirim..."
                     : "Kirim Email Notif ke HR Manager"}
