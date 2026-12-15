@@ -274,7 +274,7 @@ function renderStatusBadge(status: string) {
     case "Pending HOD":
     default:
       return (
-        <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full text-xs font-bold">
+        <span className="inline-flex items-center gap-1 bg-[#FBF6EC] text-[#8C6A2B] border border-[#E6D3A7] px-2.5 py-1 rounded-full text-xs font-bold">
           <Clock className="w-3.5 h-3.5" /> Menunggu Approval HOD
         </span>
       );
@@ -435,6 +435,7 @@ export default function HotelHRISPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setErrorMsg("");
     setLoading(true);
     try {
@@ -493,7 +494,7 @@ export default function HotelHRISPage() {
 
   const handleSaveKaryawan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || loading) return;
     setLoading(true);
     try {
       const cleanUrl = SCRIPT_URL.trim();
@@ -527,7 +528,7 @@ export default function HotelHRISPage() {
   };
 
   const handleDeleteKaryawan = async (emp: Karyawan) => {
-    if (!user) return;
+    if (!user || loading) return;
     if (
       !confirm(
         `Hapus permanen data ${emp.Nama_Lengkap} (${emp.ID_Karyawan})?\n\nTip Audit: Jika karyawan resign, disarankan ubah Status Keaktifan menjadi 'Resign' melalui tombol Edit agar histori cuti tetap tersimpan.`
@@ -542,7 +543,7 @@ export default function HotelHRISPage() {
         id_karyawan: emp.ID_Karyawan,
       });
       alert(json.message);
-      if (json.success) fetchDashboard(user.ID_Karyawan, user.Role);
+      if (json.success) await fetchDashboard(user.ID_Karyawan, user.Role);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal menghapus data.");
     } finally {
@@ -551,7 +552,7 @@ export default function HotelHRISPage() {
   };
 
   const handleTriggerDailyHRReport = async () => {
-    if (!user) return;
+    if (!user || loading) return;
     setLoading(true);
     try {
       const json = await callGAS({
@@ -602,7 +603,7 @@ export default function HotelHRISPage() {
     const tableHeaderHtml = headers
       .map(
         (h) =>
-          `<th style="background-color:#0f172a;color:#ffffff;font-weight:bold;border:1px solid #cbd5e1;padding:8px 10px;white-space:nowrap;">${escapeHTML(
+          `<th style="background-color:#00215B;color:#ffffff;font-weight:bold;border:1px solid #cbd5e1;padding:8px 10px;white-space:nowrap;">${escapeHTML(
             h
           )}</th>`
       )
@@ -658,7 +659,7 @@ export default function HotelHRISPage() {
       <body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">
         <table>
           <tr>
-            <td colspan="10" style="font-size:14pt;font-weight:bold;color:#0f172a;padding:6px 0;">
+            <td colspan="10" style="font-size:14pt;font-weight:bold;color:#00215B;padding:6px 0;">
               LAPORAN DATABASE KARYAWAN &amp; SALDO CUTI - ASTON TANJUNGPINANG
             </td>
           </tr>
@@ -706,7 +707,7 @@ export default function HotelHRISPage() {
     const headerHtml = headers
       .map(
         (h) =>
-          `<th style="background-color:#7f1d1d;color:#ffffff;font-weight:bold;border:1px solid #cbd5e1;padding:8px 10px;">${escapeHTML(
+          `<th style="background-color:#00215B;color:#ffffff;font-weight:bold;border:1px solid #cbd5e1;padding:8px 10px;">${escapeHTML(
             h
           )}</th>`
       )
@@ -746,7 +747,7 @@ export default function HotelHRISPage() {
             xmlns="http://www.w3.org/TR/REC-html40">
       <head><meta charset="utf-8" /></head>
       <body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">
-        <h3 style="color:#7f1d1d;">REPORT MONITORING KONTRAK DW & PKWT BERAKHIR - ASTON TANJUNGPINANG</h3>
+        <h3 style="color:#00215B;">REPORT MONITORING KONTRAK DW & PKWT BERAKHIR - ASTON TANJUNGPINANG</h3>
         <p>Tanggal Cetak: ${escapeHTML(formatDateID(getTodayStr()))}</p>
         <table style="border-collapse:collapse;">
           <thead><tr>${headerHtml}</tr></thead>
@@ -769,7 +770,7 @@ export default function HotelHRISPage() {
 
   const handleAjukanCuti = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || loading) return;
 
     if (
       formCuti.Jenis_Cuti === "Day Off Payment (DP)" &&
@@ -798,7 +799,7 @@ export default function HotelHRISPage() {
           Jumlah_Hari: 1,
           Alasan: "",
         });
-        fetchDashboard(user.ID_Karyawan, user.Role);
+        await fetchDashboard(user.ID_Karyawan, user.Role);
       }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal mengirim pengajuan.");
@@ -812,7 +813,7 @@ export default function HotelHRISPage() {
     decision: "Approved" | "Rejected",
     stageLabel: string
   ) => {
-    if (!user) return;
+    if (!user || loading) return;
     const catatan = prompt(
       `Masukkan catatan ${stageLabel} untuk keputusan [${decision}] (opsional):`,
       decision === "Approved" ? "Disetujui sesuai jadwal operasional" : "Ditolak"
@@ -829,7 +830,9 @@ export default function HotelHRISPage() {
         catatan_hr: catatan,
       });
       alert(json.message);
-      if (json.success) fetchDashboard(user.ID_Karyawan, user.Role);
+      if (json.success) {
+        await fetchDashboard(user.ID_Karyawan, user.Role);
+      }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal memproses persetujuan.");
     } finally {
@@ -839,7 +842,7 @@ export default function HotelHRISPage() {
 
   const handleAdjustSaldo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !adjustTarget) return;
+    if (!user || !adjustTarget || loading) return;
     setLoading(true);
     try {
       const json = await callGAS({
@@ -853,7 +856,7 @@ export default function HotelHRISPage() {
       alert(json.message);
       if (json.success) {
         setShowAdjustModal(false);
-        fetchDashboard(user.ID_Karyawan, user.Role);
+        await fetchDashboard(user.ID_Karyawan, user.Role);
       }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal menyesuaikan saldo.");
@@ -867,17 +870,17 @@ export default function HotelHRISPage() {
   // =========================================================================
   if (!user) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-amber-950 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-[#001233] via-[#00215B] to-[#00338D] flex items-center justify-center p-4">
         <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-100">
-          <div className="bg-slate-900 p-8 text-center">
-            <div className="w-16 h-16 bg-amber-500/20 border border-amber-400/40 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <Building2 className="w-8 h-8 text-amber-400" />
+          <div className="bg-[#00215B] p-8 text-center">
+            <div className="w-16 h-16 bg-[#D4AF37]/15 border border-[#D4AF37]/40 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <Building2 className="w-8 h-8 text-[#D4AF37]" />
             </div>
             <h1 className="text-2xl font-bold text-white tracking-tight">
               ASTON TANJUNGPINANG
             </h1>
-            <p className="text-amber-300/90 text-xs uppercase tracking-widest mt-1 font-semibold">
-              HRIS Management Portal
+            <p className="text-[#E5C76B] text-xs uppercase tracking-widest mt-1 font-semibold">
+              HRIS & Leave Management Portal
             </p>
           </div>
 
@@ -898,7 +901,7 @@ export default function HotelHRISPage() {
                 placeholder="Contoh: 00075 atau 0003"
                 value={loginId}
                 onChange={(e) => setLoginId(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-slate-800 font-semibold"
+                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#00215B] focus:border-[#00215B] outline-none text-slate-800 font-semibold"
               />
             </div>
 
@@ -912,19 +915,19 @@ export default function HotelHRISPage() {
                 placeholder="••••••"
                 value={loginPin}
                 onChange={(e) => setLoginPin(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-slate-800 tracking-widest font-bold"
+                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#00215B] focus:border-[#00215B] outline-none text-slate-800 tracking-widest font-bold"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-[#B8924A] hover:bg-[#9E7B3A] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-amber-600/30 transition flex items-center justify-center gap-2"
+              className="w-full bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-[#00215B]/30 transition flex items-center justify-center gap-2"
             >
               {loading ? (
                 <RefreshCw className="w-5 h-5 animate-spin" />
               ) : (
-                <ShieldCheck className="w-5 h-5" />
+                <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
               )}
               {loading ? "Memverifikasi..." : "Masuk ke Portal HRIS"}
             </button>
@@ -1024,17 +1027,17 @@ export default function HotelHRISPage() {
   return (
     <div className="min-h-screen bg-slate-100 text-slate-800 pb-12">
       {/* TOP NAVBAR */}
-      <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+      <header className="bg-[#00215B] text-white sticky top-0 z-30 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center text-slate-950 font-bold shadow">
+            <div className="w-10 h-10 bg-[#D4AF37] rounded-xl flex items-center justify-center text-[#00215B] font-bold shadow">
               <Building2 className="w-6 h-6" />
             </div>
             <div>
               <h1 className="font-bold text-base sm:text-lg leading-tight">
                 HOTEL HRIS PORTAL
               </h1>
-              <p className="text-xs text-amber-400 font-medium flex items-center gap-1">
+              <p className="text-xs text-[#E5C76B] font-medium flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 {isHR
                   ? `${user.Nama_Lengkap} (${getRoleBadgeLabel(user.Role)} • ${
@@ -1049,13 +1052,13 @@ export default function HotelHRISPage() {
 
           <div className="flex items-center gap-2 sm:gap-2.5">
             {isHR && (
-              <div className="bg-slate-800 p-1 rounded-xl flex items-center border border-slate-700">
+              <div className="bg-[#001740] p-1 rounded-xl flex items-center border border-white/15">
                 <button
                   onClick={() => handleSwitchHRMode("admin")}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                     hrWorkspaceMode === "admin"
-                      ? "bg-amber-500 text-slate-950 shadow"
-                      : "text-slate-300 hover:text-white"
+                      ? "bg-[#D4AF37] text-[#00215B] shadow"
+                      : "text-slate-200 hover:text-white"
                   }`}
                 >
                   <UserCog className="w-3.5 h-3.5" /> Admin HR
@@ -1064,8 +1067,8 @@ export default function HotelHRISPage() {
                   onClick={() => handleSwitchHRMode("personal")}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                     hrWorkspaceMode === "personal"
-                      ? "bg-amber-500 text-slate-950 shadow"
-                      : "text-slate-300 hover:text-white"
+                      ? "bg-[#D4AF37] text-[#00215B] shadow"
+                      : "text-slate-200 hover:text-white"
                   }`}
                 >
                   <User className="w-3.5 h-3.5" /> Cuti / DP Saya
@@ -1074,8 +1077,9 @@ export default function HotelHRISPage() {
             )}
 
             <button
+              disabled={loading}
               onClick={() => fetchDashboard(user.ID_Karyawan, user.Role)}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+              className="p-2 rounded-xl bg-[#001740] hover:bg-white/10 text-slate-200 transition"
               title="Refresh Data"
             >
               <RefreshCw
@@ -1084,7 +1088,7 @@ export default function HotelHRISPage() {
             </button>
             <button
               onClick={() => setUser(null)}
-              className="flex items-center gap-1.5 bg-slate-800 hover:bg-rose-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition"
+              className="flex items-center gap-1.5 bg-[#001740] hover:bg-rose-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition"
             >
               <LogOut className="w-4 h-4" /> Keluar
             </button>
@@ -1100,7 +1104,7 @@ export default function HotelHRISPage() {
               <p className="text-xs font-bold text-slate-400 uppercase">
                 Karyawan Aktif Hotel
               </p>
-              <p className="text-2xl font-black text-slate-800 mt-1">
+              <p className="text-2xl font-black text-[#00215B] mt-1">
                 {
                   karyawanList.filter(
                     (k) => String(k.Status_Aktif || "Aktif") !== "Resign"
@@ -1117,7 +1121,7 @@ export default function HotelHRISPage() {
               <p className="text-xs font-bold text-slate-400 uppercase">
                 Siap Approval HR Manager
               </p>
-              <p className="text-2xl font-black text-blue-600 mt-1">
+              <p className="text-2xl font-black text-[#00215B] mt-1">
                 {pendingHRCount}
               </p>
             </div>
@@ -1141,7 +1145,7 @@ export default function HotelHRISPage() {
               </p>
               <p
                 className={`text-2xl font-black mt-1 ${
-                  expiryAlerts.length > 0 ? "text-amber-600" : "text-emerald-600"
+                  expiryAlerts.length > 0 ? "text-[#9E7B3A]" : "text-emerald-600"
                 }`}
               >
                 {expiryAlerts.length} Staf
@@ -1155,15 +1159,15 @@ export default function HotelHRISPage() {
                 <img
                   src={getDirectDriveImageUrl(user.Link_Foto)}
                   alt={user.Nama_Lengkap}
-                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover object-top border-2 border-amber-400/60 shadow-sm shrink-0"
+                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover object-top border-2 border-[#D4AF37]/70 shadow-sm shrink-0"
                 />
               ) : (
-                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-900 text-amber-400 font-bold text-2xl flex items-center justify-center shrink-0">
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-[#00215B] text-[#D4AF37] font-bold text-2xl flex items-center justify-center shrink-0">
                   {getInitials(user.Nama_Lengkap)}
                 </div>
               )}
               <div className="min-w-0">
-                <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800">
+                <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-[#00215B]/10 text-[#00215B]">
                   {getRoleBadgeLabel(user.Role)}
                 </span>
                 <h2 className="font-bold text-xl text-slate-900 mt-1 truncate">
@@ -1172,7 +1176,7 @@ export default function HotelHRISPage() {
                 <p className="text-xs font-medium text-slate-500 mt-0.5">
                   {user.Departemen} • {user.Jabatan || "-"}
                 </p>
-                <p className="text-xs text-amber-700 font-semibold mt-1.5 bg-amber-50/80 inline-block px-2.5 py-1 rounded-lg border border-amber-200/60">
+                <p className="text-xs text-[#00215B] font-semibold mt-1.5 bg-[#00215B]/5 inline-block px-2.5 py-1 rounded-lg border border-[#00215B]/15">
                   Masa Kerja: {getMasaKerjaDetail(user.Tanggal_Join)}
                 </p>
               </div>
@@ -1200,7 +1204,7 @@ export default function HotelHRISPage() {
                 Sisa Saldo DP
               </p>
               <div className="flex items-baseline gap-1.5 mt-1">
-                <span className="text-2xl font-black text-amber-600">
+                <span className="text-2xl font-black text-[#00215B]">
                   {saldoDPSaya.toFixed(2)}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
@@ -1221,7 +1225,7 @@ export default function HotelHRISPage() {
               onClick={() => setActiveTab("karyawan")}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 activeTab === "karyawan"
-                  ? "bg-slate-900 text-white shadow"
+                  ? "bg-[#00215B] text-white shadow"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -1232,7 +1236,7 @@ export default function HotelHRISPage() {
               onClick={() => setActiveTab("approval")}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 activeTab === "approval"
-                  ? "bg-slate-900 text-white shadow"
+                  ? "bg-[#00215B] text-white shadow"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -1241,7 +1245,7 @@ export default function HotelHRISPage() {
                 ? "Monitoring Pengajuan Cuti"
                 : "Approval Final HR Manager"}
               {pendingHRCount > 0 && (
-                <span className="bg-blue-600 text-white px-2 py-0.5 rounded-full text-[10px]">
+                <span className="bg-[#D4AF37] text-[#00215B] px-2 py-0.5 rounded-full text-[10px] font-black">
                   {pendingHRCount}
                 </span>
               )}
@@ -1251,7 +1255,7 @@ export default function HotelHRISPage() {
               onClick={() => setActiveTab("audit_alerts")}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 activeTab === "audit_alerts"
-                  ? "bg-slate-900 text-white shadow"
+                  ? "bg-[#00215B] text-white shadow"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -1268,7 +1272,7 @@ export default function HotelHRISPage() {
               onClick={() => setActiveTab("dp_monitor")}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 activeTab === "dp_monitor"
-                  ? "bg-slate-900 text-white shadow"
+                  ? "bg-[#00215B] text-white shadow"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -1279,7 +1283,7 @@ export default function HotelHRISPage() {
               onClick={() => setActiveTab("logs")}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 activeTab === "logs"
-                  ? "bg-slate-900 text-white shadow"
+                  ? "bg-[#00215B] text-white shadow"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -1293,7 +1297,7 @@ export default function HotelHRISPage() {
                 onClick={() => setActiveTab("team_approval")}
                 className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                   activeTab === "team_approval"
-                    ? "bg-slate-900 text-white shadow"
+                    ? "bg-[#00215B] text-white shadow"
                     : "bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
@@ -1302,7 +1306,7 @@ export default function HotelHRISPage() {
                   ? "Approval Cuti HOD / HR Manager"
                   : `Approval Tim (${user.Departemen})`}
                 {pendingTeamCount > 0 && (
-                  <span className="bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full text-[10px] font-black">
+                  <span className="bg-[#D4AF37] text-[#00215B] px-2 py-0.5 rounded-full text-[10px] font-black">
                     {pendingTeamCount}
                   </span>
                 )}
@@ -1313,7 +1317,7 @@ export default function HotelHRISPage() {
               onClick={() => setActiveTab("pengajuan")}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 activeTab === "pengajuan"
-                  ? "bg-slate-900 text-white shadow"
+                  ? "bg-[#00215B] text-white shadow"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -1324,7 +1328,7 @@ export default function HotelHRISPage() {
               onClick={() => setActiveTab("riwayat")}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 activeTab === "riwayat"
-                  ? "bg-slate-900 text-white shadow"
+                  ? "bg-[#00215B] text-white shadow"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -1335,7 +1339,7 @@ export default function HotelHRISPage() {
               onClick={() => setActiveTab("dp_saya")}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 activeTab === "dp_saya"
-                  ? "bg-slate-900 text-white shadow"
+                  ? "bg-[#00215B] text-white shadow"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -1431,9 +1435,9 @@ export default function HotelHRISPage() {
                     });
                     setShowKaryawanModal(true);
                   }}
-                  className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+                  className="bg-[#00215B] hover:bg-[#001740] text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
                 >
-                  <Plus className="w-4 h-4" /> Tambah Karyawan Baru
+                  <Plus className="w-4 h-4 text-[#D4AF37]" /> Tambah Karyawan Baru
                 </button>
               </div>
             </div>
@@ -1476,7 +1480,7 @@ export default function HotelHRISPage() {
                                 className="w-10 h-10 rounded-full object-cover border border-slate-200"
                               />
                             ) : (
-                              <div className="w-10 h-10 rounded-full bg-slate-800 text-white font-bold flex items-center justify-center">
+                              <div className="w-10 h-10 rounded-full bg-[#00215B] text-[#D4AF37] font-bold flex items-center justify-center">
                                 {getInitials(emp.Nama_Lengkap)}
                               </div>
                             )}
@@ -1493,7 +1497,7 @@ export default function HotelHRISPage() {
                                       : empRoleUpper === "GM"
                                       ? "bg-purple-100 text-purple-700"
                                       : empRoleUpper === "HOD"
-                                      ? "bg-amber-100 text-amber-800"
+                                      ? "bg-[#00215B]/10 text-[#00215B]"
                                       : "bg-slate-100 text-slate-600"
                                   }`}
                                 >
@@ -1520,7 +1524,7 @@ export default function HotelHRISPage() {
                           <p className="font-bold text-slate-800">
                             {emp.Departemen} — {emp.Jabatan}
                           </p>
-                          <p className="text-[11px] text-amber-700 font-medium">
+                          <p className="text-[11px] text-[#00215B] font-medium">
                             Masa Kerja: {getMasaKerjaDetail(emp.Tanggal_Join)}
                           </p>
                           <div className="flex flex-wrap items-center gap-1 mt-1">
@@ -1591,7 +1595,7 @@ export default function HotelHRISPage() {
                         </td>
 
                         <td className="py-3.5 px-4 text-center">
-                          <span className="inline-block bg-amber-50 text-amber-700 border border-amber-200 font-black px-2.5 py-1 rounded-lg">
+                          <span className="inline-block bg-[#00215B]/5 text-[#00215B] border border-[#00215B]/20 font-black px-2.5 py-1 rounded-lg">
                             {Number(emp.Sisa_DP || 0)} Hari
                           </span>
                         </td>
@@ -1599,6 +1603,7 @@ export default function HotelHRISPage() {
                         <td className="py-3.5 px-4 text-right">
                           <div className="inline-flex items-center gap-1.5">
                             <button
+                              disabled={loading}
                               onClick={() => {
                                 setAdjustTarget(emp);
                                 setAdjustForm({
@@ -1609,12 +1614,13 @@ export default function HotelHRISPage() {
                                 });
                                 setShowAdjustModal(true);
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-[11px]"
+                              className="px-2.5 py-1.5 rounded-lg bg-[#00215B]/10 hover:bg-[#00215B]/20 text-[#00215B] font-bold text-[11px]"
                               title="Tambah/Kurangi Saldo Manual"
                             >
                               + DP / Cuti
                             </button>
                             <button
+                              disabled={loading}
                               onClick={() => {
                                 setIsEditMode(true);
                                 setShowPinModal(false);
@@ -1674,6 +1680,7 @@ export default function HotelHRISPage() {
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
                             <button
+                              disabled={loading}
                               onClick={() => handleDeleteKaryawan(emp)}
                               className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
                               title="Hapus Karyawan"
@@ -1730,9 +1737,12 @@ export default function HotelHRISPage() {
                 <button
                   onClick={handleTriggerDailyHRReport}
                   disabled={loading}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+                  className="bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
                 >
-                  <Mail className="w-4 h-4" /> Kirim Email Notif ke HR Manager
+                  <Mail className="w-4 h-4 text-[#D4AF37]" />{" "}
+                  {loading
+                    ? "Mengirim..."
+                    : "Kirim Email Notif ke HR Manager"}
                 </button>
               </div>
             </div>
@@ -1789,7 +1799,7 @@ export default function HotelHRISPage() {
                           </td>
                           <td className="py-3.5 px-4">
                             {dCert !== null && dCert <= 30 ? (
-                              <span className="inline-block bg-amber-100 text-amber-800 px-2.5 py-1 rounded-lg font-bold">
+                              <span className="inline-block bg-[#FBF6EC] text-[#8C6A2B] border border-[#E6D3A7] px-2.5 py-1 rounded-lg font-bold">
                                 {emp.Sertifikat_Khusus}:{" "}
                                 {dCert < 0
                                   ? `Expired (${Math.abs(dCert)} hr lalu)`
@@ -1906,6 +1916,7 @@ export default function HotelHRISPage() {
                             isHRManager ? (
                               <div className="inline-flex items-center gap-1.5">
                                 <button
+                                  disabled={loading}
                                   onClick={() =>
                                     handleProsesCuti(
                                       p.ID_Pengajuan,
@@ -1915,13 +1926,16 @@ export default function HotelHRISPage() {
                                         : "Bypass Approval HR Manager"
                                     )
                                   }
-                                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
+                                  className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
                                 >
-                                  {p.Status === "Pending HR"
+                                  {loading
+                                    ? "Memproses..."
+                                    : p.Status === "Pending HR"
                                     ? "Approve Final"
                                     : "Bypass Approve"}
                                 </button>
                                 <button
+                                  disabled={loading}
                                   onClick={() =>
                                     handleProsesCuti(
                                       p.ID_Pengajuan,
@@ -1929,13 +1943,13 @@ export default function HotelHRISPage() {
                                       "Penolakan HR Manager"
                                     )
                                   }
-                                  className="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
+                                  className="bg-rose-600 hover:bg-rose-700 disabled:bg-slate-400 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
                                 >
-                                  Reject
+                                  {loading ? "..." : "Reject"}
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-[11px] text-amber-700 font-semibold">
+                              <span className="text-[11px] text-[#00215B] font-semibold">
                                 Menunggu HR Manager
                               </span>
                             )
@@ -2001,7 +2015,7 @@ export default function HotelHRISPage() {
                           {formatDateID(d.Tanggal_Expired)}
                         </td>
                         <td className="py-3.5 px-4 text-center">
-                          <span className="bg-amber-100 text-amber-800 px-2.5 py-1 rounded-lg font-black">
+                          <span className="bg-[#00215B]/10 text-[#00215B] px-2.5 py-1 rounded-lg font-black">
                             {d.Sisa_Aktif} / {d.Jumlah_Awal} Hari
                           </span>
                         </td>
@@ -2137,6 +2151,7 @@ export default function HotelHRISPage() {
                             {canApprove ? (
                               <div className="inline-flex items-center gap-1.5">
                                 <button
+                                  disabled={loading}
                                   onClick={() =>
                                     handleProsesCuti(
                                       p.ID_Pengajuan,
@@ -2144,11 +2159,14 @@ export default function HotelHRISPage() {
                                       userRole === "GM" ? "GM" : "HOD"
                                     )
                                   }
-                                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
+                                  className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
                                 >
-                                  Approve → HR Manager
+                                  {loading
+                                    ? "Memproses..."
+                                    : "Approve → HR Manager"}
                                 </button>
                                 <button
+                                  disabled={loading}
                                   onClick={() =>
                                     handleProsesCuti(
                                       p.ID_Pengajuan,
@@ -2156,9 +2174,9 @@ export default function HotelHRISPage() {
                                       userRole === "GM" ? "GM" : "HOD"
                                     )
                                   }
-                                  className="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
+                                  className="bg-rose-600 hover:bg-rose-700 disabled:bg-slate-400 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
                                 >
-                                  Reject
+                                  {loading ? "..." : "Reject"}
                                 </button>
                               </div>
                             ) : (
@@ -2188,7 +2206,7 @@ export default function HotelHRISPage() {
               </h2>
               <p className="text-xs text-slate-500 mt-1">
                 Alur persetujuan pengajuan Anda:{" "}
-                <span className="font-bold text-amber-700">
+                <span className="font-bold text-[#00215B]">
                   {statusNextApprover}
                 </span>
               </p>
@@ -2327,7 +2345,7 @@ export default function HotelHRISPage() {
                       isSaldoKurang
                         ? "text-rose-600"
                         : isJenisKlaimDP
-                        ? "text-amber-600"
+                        ? "text-[#00215B]"
                         : "text-emerald-600"
                     }`}
                   >
@@ -2362,7 +2380,7 @@ export default function HotelHRISPage() {
               <button
                 type="submit"
                 disabled={loading || isSaldoKurang}
-                className="w-full bg-amber-600 hover:bg-amber-700 disabled:bg-slate-400 text-white font-bold py-3 rounded-xl shadow transition"
+                className="w-full bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white font-bold py-3 rounded-xl shadow transition"
               >
                 {loading ? "Mengirim..." : "Kirim Pengajuan"}
               </button>
@@ -2475,7 +2493,7 @@ export default function HotelHRISPage() {
                           <td className="py-3 px-4 font-bold text-rose-600">
                             {formatDateID(d.Tanggal_Expired)}
                           </td>
-                          <td className="py-3 px-4 text-center font-black text-amber-700">
+                          <td className="py-3 px-4 text-center font-black text-[#00215B]">
                             {d.Sisa_Aktif} Hari
                           </td>
                         </tr>
@@ -2751,7 +2769,7 @@ export default function HotelHRISPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
                   {formKaryawan.Tanggal_Join && (
-                    <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                    <p className="text-[11px] text-[#00215B] font-semibold mt-1">
                       Masa kerja: {getMasaKerjaDetail(formKaryawan.Tanggal_Join)}
                     </p>
                   )}
@@ -3052,7 +3070,7 @@ export default function HotelHRISPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-[#00215B]/5 p-3.5 rounded-2xl border border-[#00215B]/20">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Saldo Cuti Tahunan
@@ -3158,7 +3176,7 @@ export default function HotelHRISPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-6 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow"
+                  className="px-6 py-2.5 rounded-xl bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white text-xs font-bold shadow"
                 >
                   {loading ? "Menyimpan..." : "Simpan Data Karyawan"}
                 </button>
@@ -3271,9 +3289,9 @@ export default function HotelHRISPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold"
+                  className="px-5 py-2 rounded-xl bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white text-xs font-bold"
                 >
-                  Simpan Perubahan
+                  {loading ? "Menyimpan..." : "Simpan Perubahan"}
                 </button>
               </div>
             </form>
