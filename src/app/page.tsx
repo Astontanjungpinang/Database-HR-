@@ -919,7 +919,7 @@ export default function HotelHRISPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-amber-600/30 transition flex items-center justify-center gap-2"
+              className="w-full bg-[#B8924A] hover:bg-[#9E7B3A] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-amber-600/30 transition flex items-center justify-center gap-2"
             >
               {loading ? (
                 <RefreshCw className="w-5 h-5 animate-spin" />
