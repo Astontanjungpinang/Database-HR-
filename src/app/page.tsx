@@ -880,7 +880,7 @@ export default function HotelHRISPage() {
               ASTON TANJUNGPINANG
             </h1>
             <p className="text-[#E5C76B] text-xs uppercase tracking-widest mt-1 font-semibold">
-              HRIS & Leave Management Portal
+              HRIS Management Portal
             </p>
           </div>
 
