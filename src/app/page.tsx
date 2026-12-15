@@ -30,10 +30,6 @@ import {
   EyeOff,
 } from "lucide-react";
 
-const SCRIPT_URL =
-  process.env.NEXT_PUBLIC_HRIS_URL ||
-  "https://script.google.com/macros/s/AKfycby3pL4ecnZMa64gR4S_kXO6TnzKKSPRQSrHIYRx5Vsran2H7L_Yl9BeedlnOsq5S1ORvg/exec";
-
 const DEPARTEMEN_HOTEL = [
   "Executive Office",
   "Front Office",
@@ -366,30 +362,21 @@ export default function HotelHRISPage() {
   const isHODorGM = userRole === "HOD" || userRole === "GM";
   const isHRAdminView = isHR && hrWorkspaceMode === "admin";
 
+  // Pemanggilan aman melalui Next.js Server API Route (/api/hris)
   const callGAS = async (payload: Record<string, unknown>) => {
-    const cleanUrl = SCRIPT_URL.trim();
-    if (!cleanUrl || !cleanUrl.startsWith("https://script.google.com/")) {
-      throw new Error(
-        "Variabel NEXT_PUBLIC_HRIS_URL belum terpasang dengan benar."
-      );
-    }
-
-    const encodedPayload = encodeURIComponent(JSON.stringify(payload));
-    const targetUrl = `${cleanUrl}?payload=${encodedPayload}`;
-
-    const res = await fetch(targetUrl, {
-      method: "GET",
-      redirect: "follow",
+    const res = await fetch("/api/hris", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
     });
 
-    const text = await res.text();
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new Error(
-        "Server mengembalikan format tidak valid. Pastikan akses Web App Apps Script diatur ke 'Anyone' dan sudah di-Deploy versi terbaru."
-      );
+    const json = await res.json();
+    if (!res.ok && !json.message) {
+      throw new Error("Gagal berkomunikasi dengan server HRIS.");
     }
+    return json;
   };
 
   useEffect(() => {
@@ -464,7 +451,7 @@ export default function HotelHRISPage() {
       const msg =
         err instanceof Error
           ? err.message
-          : "Koneksi ke server Google Sheets gagal.";
+          : "Koneksi ke server HRIS gagal.";
       setErrorMsg(msg);
     } finally {
       setLoading(false);
@@ -497,8 +484,7 @@ export default function HotelHRISPage() {
     if (!user || loading) return;
     setLoading(true);
     try {
-      const cleanUrl = SCRIPT_URL.trim();
-      const payload = {
+      const json = await callGAS({
         action: "saveKaryawan",
         requester_id: String(user.ID_Karyawan).trim(),
         data: {
@@ -506,18 +492,13 @@ export default function HotelHRISPage() {
           ID_Karyawan: String(formKaryawan.ID_Karyawan).trim(),
           isEdit: isEditMode,
         },
-      };
-
-      await fetch(cleanUrl, {
-        method: "POST",
-        mode: "no-cors",
-        body: JSON.stringify(payload),
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 1800));
-      alert("Data karyawan berhasil disimpan!");
-      setShowKaryawanModal(false);
-      await fetchDashboard(user.ID_Karyawan, user.Role);
+      alert(json.message || "Data karyawan berhasil disimpan!");
+      if (json.success) {
+        setShowKaryawanModal(false);
+        await fetchDashboard(user.ID_Karyawan, user.Role);
+      }
     } catch (err) {
       alert(
         err instanceof Error ? err.message : "Gagal menyimpan data karyawan."
@@ -1642,7 +1623,7 @@ export default function HotelHRISPage() {
                                   Ukuran_Seragam: emp.Ukuran_Seragam || "L",
                                   Sertifikat_Khusus:
                                     emp.Sertifikat_Khusus || "",
-                                  PIN_Login: emp.PIN_Login || "123456",
+                                  PIN_Login: "", // Kosong karena di DB ter-hash SHA-256
                                   Role:
                                     emp.Role === "HR"
                                       ? "HR_MANAGER"
@@ -3111,14 +3092,14 @@ export default function HotelHRISPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    PIN Login (Privasi)
+                    {isEditMode ? "Reset PIN (Opsional)" : "PIN Login *"}
                   </label>
                   <div className="relative">
                     <input
                       type={showPinModal ? "text" : "password"}
-                      required
+                      required={!isEditMode}
                       autoComplete="new-password"
-                      placeholder="••••••"
+                      placeholder={isEditMode ? "Biarkan kosong" : "••••••"}
                       value={formKaryawan.PIN_Login}
                       onChange={(e) =>
                         setFormKaryawan({
