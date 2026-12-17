@@ -1,60 +1,115 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const GAS_URL = process.env.HRIS_GAS_URL || "";
-const API_SECRET = process.env.HRIS_API_SECRET || "";
+const SESSION_COOKIE_NAME = "hris_session_token";
+const SESSION_MAX_AGE = 60 * 30; // 30 menit (selaras dengan Code.gs)
 
 export async function POST(req: NextRequest) {
   try {
-    if (!GAS_URL || !GAS_URL.startsWith("https://script.google.com/")) {
+    const gasUrl = process.env.HRIS_GAS_URL;
+    const apiSecret = process.env.HRIS_API_SECRET;
+
+    if (!gasUrl || !apiSecret) {
       return NextResponse.json(
         {
           success: false,
           message:
-            "Konfigurasi HRIS_GAS_URL di server Vercel/lokal belum terpasang dengan benar.",
+            "Konfigurasi HRIS_GAS_URL atau HRIS_API_SECRET di server Vercel/lokal belum terpasang dengan benar.",
         },
         { status: 500 }
       );
     }
 
     const body = await req.json();
+    const action = String(body?.action || "");
 
-    // Sisipkan API_SECRET di sisi server agar tidak pernah terekspos ke browser
-    const securePayload = {
+    // Ambil session_token dari HTTP-Only Cookie (jika ada)
+    const cookieToken = req.cookies.get(SESSION_COOKIE_NAME)?.value || "";
+
+    // Susun payload yang akan dikirim ke Google Apps Script
+    const payload = {
       ...body,
-      api_secret: API_SECRET,
+      api_secret: apiSecret,
+      // Sisipkan session_token otomatis untuk semua action selain login
+      ...(action !== "login" && cookieToken
+        ? { session_token: cookieToken }
+        : {}),
     };
 
-    const response = await fetch(GAS_URL, {
+    const gasResponse = await fetch(gasUrl, {
       method: "POST",
       headers: {
         "Content-Type": "text/plain;charset=utf-8",
       },
-      body: JSON.stringify(securePayload),
-      redirect: "follow",
+      body: JSON.stringify(payload),
+      cache: "no-store",
     });
 
-    const rawText = await response.text();
+    const rawText = await gasResponse.text();
+    let data: any;
     try {
-      const jsonData = JSON.parse(rawText);
-      return NextResponse.json(jsonData);
+      data = JSON.parse(rawText);
     } catch {
       return NextResponse.json(
         {
           success: false,
           message:
-            "Server Google Apps Script mengembalikan format tidak valid. Pastikan Web App sudah di-Deploy versi terbaru dengan akses 'Anyone'.",
+            "Respons dari server Google Apps Script tidak valid (bukan JSON).",
         },
         { status: 502 }
       );
     }
-  } catch (error) {
+
+    // Jika login berhasil dan Code.gs mengembalikan session_token
+    if (action === "login" && data?.success && data?.session_token) {
+      const token = data.session_token;
+      // Hapus token dari body JSON agar tidak terekspos ke JavaScript browser
+      delete data.session_token;
+
+      const res = NextResponse.json(data, { status: 200 });
+      res.cookies.set({
+        name: SESSION_COOKIE_NAME,
+        value: token,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: SESSION_MAX_AGE,
+      });
+      return res;
+    }
+
+    // Jika logout atau sesi kedaluwarsa di Code.gs, bersihkan cookie
+    if (
+      action === "logout" ||
+      (data?.success === false &&
+        typeof data?.message === "string" &&
+        data.message.toLowerCase().includes("sesi login telah berakhir"))
+    ) {
+      const res = NextResponse.json(data, { status: 200 });
+      res.cookies.delete(SESSION_COOKIE_NAME);
+      return res;
+    }
+
+    // Perpanjang masa aktif cookie jika request non-login sukses
+    const res = NextResponse.json(data, { status: 200 });
+    if (action !== "login" && cookieToken && data?.success) {
+      res.cookies.set({
+        name: SESSION_COOKIE_NAME,
+        value: cookieToken,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: SESSION_MAX_AGE,
+      });
+    }
+
+    return res;
+  } catch (err: any) {
     return NextResponse.json(
       {
         success: false,
-        message:
-          error instanceof Error
-            ? error.message
-            : "Terjadi kesalahan komunikasi pada server HRIS.",
+        message: "Terjadi kesalahan pada server proxy HRIS: " + (err?.message || "Unknown error"),
       },
       { status: 500 }
     );
