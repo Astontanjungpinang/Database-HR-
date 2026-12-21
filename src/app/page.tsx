@@ -78,6 +78,25 @@ function getDPLevelDesc(level?: string | number): string {
   return "Tidak Berhak DP";
 }
 
+const OPERATIONAL_DEPTS_EXTRA_OFF = [
+  "Front Office",
+  "F&B Service",
+  "F&B Product",
+  "Engineering",
+  "Housekeeping",
+];
+
+function isOperationalDept(dept?: string): boolean {
+  return OPERATIONAL_DEPTS_EXTRA_OFF.includes(String(dept || "").trim());
+}
+
+function getContractAlertThreshold(statusKaryawan?: string): number {
+  const s = String(statusKaryawan || "").toLowerCase();
+  if (s.includes("pkwt")) return 60; // PKWT: alert 2 bulan (60 hari)
+  if (s.includes("daily")) return 30; // DW: alert 1 bulan (30 hari)
+  return 30;
+}
+
 interface Karyawan {
   ID_Karyawan: string;
   NIK_KTP: string;
@@ -96,6 +115,7 @@ interface Karyawan {
   Role: string;
   Sisa_Cuti_Tahunan: number;
   Sisa_DP: number;
+  Sisa_Extra_Off?: number;
   Link_Foto: string;
   Agama: string;
   Status_Pernikahan: string;
@@ -127,6 +147,7 @@ interface PengajuanCuti {
   Tanggal_Pengajuan: string;
   Approval_Tahap_1?: string;
   Catatan_Tahap_1?: string;
+  Link_Surat_Sakit?: string;
 }
 
 interface LogSaldo {
@@ -391,6 +412,8 @@ export default function HotelHRISPage() {
     Tanggal_Selesai: "",
     Jumlah_Hari: 1,
     Alasan: "",
+    suratSakitBase64: "",
+    suratSakitName: "",
   });
 
   const userRole = String(user?.Role || "STAFF").toUpperCase();
@@ -572,6 +595,26 @@ export default function HotelHRISPage() {
       const base64 = reader.result as string;
       setFotoPreview(base64);
       setFormKaryawan((prev) => ({ ...prev, fotoBase64: base64 }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSuratSakitUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Ukuran file surat sakit maksimal 5 MB.");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64 = reader.result as string;
+      setFormCuti((prev) => ({
+        ...prev,
+        suratSakitBase64: base64,
+        suratSakitName: file.name,
+      }));
     };
     reader.readAsDataURL(file);
   };
@@ -875,6 +918,21 @@ export default function HotelHRISPage() {
       return;
     }
 
+    if (formCuti.Jenis_Cuti === "Cuti Sakit" && !formCuti.suratSakitBase64) {
+      alert("Wajib mengunggah foto / file Surat Keterangan Sakit dari dokter.");
+      return;
+    }
+
+    if (
+      formCuti.Jenis_Cuti === "Extra Off" &&
+      !isOperationalDept(user.Departemen)
+    ) {
+      alert(
+        "Pengajuan Extra Off hanya berlaku untuk tim operasional (Front Office, F&B Service, F&B Product, Engineering, dan Housekeeping)."
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const json = await callGAS({
@@ -893,6 +951,8 @@ export default function HotelHRISPage() {
           Tanggal_Selesai: "",
           Jumlah_Hari: 1,
           Alasan: "",
+          suratSakitBase64: "",
+          suratSakitName: "",
         });
         await fetchDashboard(user.ID_Karyawan, user.Role);
       }
@@ -1044,6 +1104,9 @@ export default function HotelHRISPage() {
   const isJenisCutiTahunan = formCuti.Jenis_Cuti === "Cuti Tahunan";
   const isJenisKlaimDP =
     formCuti.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
+  const isJenisSakit = formCuti.Jenis_Cuti === "Cuti Sakit";
+  const isJenisExtraOff = formCuti.Jenis_Cuti === "Extra Off";
+  const canUseExtraOff = isOperationalDept(user.Departemen);
 
   const dpDidapatEstimasi = Number(formCuti.Jumlah_Hari || 0) * userDPMultiplier;
 
@@ -1053,6 +1116,8 @@ export default function HotelHRISPage() {
 
   const estimasiSisaJikaDisetujui = isJenisKlaimDP
     ? saldoTersediaSaatIni + dpDidapatEstimasi
+    : isJenisSakit || isJenisExtraOff
+    ? saldoTersediaSaatIni
     : saldoTersediaSaatIni - Number(formCuti.Jumlah_Hari || 0);
 
   const isSaldoKurang =
@@ -1078,8 +1143,10 @@ export default function HotelHRISPage() {
     if (String(k.Status_Aktif || "Aktif") === "Resign") return false;
     const dKontrak = getDaysUntil(k.Tanggal_Akhir_Kontrak);
     const dCert = getDaysUntil(k.Expired_Sertifikat);
+    const threshold = getContractAlertThreshold(k.Status_Karyawan);
     const matchAlert =
-      (dKontrak !== null && dKontrak <= 30) || (dCert !== null && dCert <= 30);
+      (dKontrak !== null && dKontrak <= threshold) ||
+      (dCert !== null && dCert <= 30);
     if (!matchAlert) return false;
     if (filterContractType === "DW") {
       return String(k.Status_Karyawan || "").toLowerCase().includes("daily");
@@ -1286,9 +1353,8 @@ export default function HotelHRISPage() {
                     {getRoleBadgeLabel(user.Role)}
                   </span>
                   <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#8C6A2B] border border-[#D4AF37]/40">
-                      Level {userLevelStr}
+                    Level {userLevelStr}
                   </span>
-
                 </div>
                 <h2 className="font-bold text-xl text-slate-900 mt-1 truncate">
                   {user.Nama_Lengkap}
@@ -1835,8 +1901,8 @@ export default function HotelHRISPage() {
                 </div>
                 <div>
                   <h2 className="font-bold text-sm sm:text-base text-slate-900 leading-snug">
-                    Report Monitoring Kontrak DW (Daily Worker), PKWT &amp;
-                    Sertifikat (≤ 30 Hari)
+                    Report Monitoring Kontrak PKWT (≤ 60 Hr / 2 Bln), DW (≤ 30
+                    Hr / 1 Bln) &amp; Sertifikat
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Reminder ulang tahun karyawan &amp; kontrak DW/PKWT berakhir
@@ -1897,6 +1963,9 @@ export default function HotelHRISPage() {
                     {expiryAlerts.map((emp) => {
                       const dKontrak = getDaysUntil(emp.Tanggal_Akhir_Kontrak);
                       const dCert = getDaysUntil(emp.Expired_Sertifikat);
+                      const threshold = getContractAlertThreshold(
+                        emp.Status_Karyawan
+                      );
 
                       return (
                         <tr key={emp.ID_Karyawan} className="hover:bg-slate-50">
@@ -1910,7 +1979,7 @@ export default function HotelHRISPage() {
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
-                            {dKontrak !== null && dKontrak <= 30 ? (
+                            {dKontrak !== null && dKontrak <= threshold ? (
                               <span className="inline-block bg-rose-100 text-rose-700 px-2.5 py-1 rounded-lg font-bold">
                                 {dKontrak < 0
                                   ? `Berakhir (${Math.abs(dKontrak)} hr lalu)`
@@ -2008,6 +2077,16 @@ export default function HotelHRISPage() {
                           <p className="text-[11px] text-slate-500 italic mt-0.5">
                             &ldquo;{p.Alasan}&rdquo;
                           </p>
+                          {p.Link_Surat_Sakit && p.Link_Surat_Sakit !== "-" && (
+                            <a
+                              href={p.Link_Surat_Sakit}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md hover:bg-rose-100"
+                            >
+                              Lihat Surat Sakit Dokter
+                            </a>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-4">
@@ -2273,6 +2352,16 @@ export default function HotelHRISPage() {
                             <p className="text-[11px] text-slate-500 italic">
                               &ldquo;{p.Alasan}&rdquo;
                             </p>
+                            {p.Link_Surat_Sakit && p.Link_Surat_Sakit !== "-" && (
+                              <a
+                                href={p.Link_Surat_Sakit}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md hover:bg-rose-100"
+                              >
+                                Lihat Surat Sakit Dokter
+                              </a>
+                            )}
                           </td>
                           <td className="py-3.5 px-4">
                             {renderStatusBadge(p.Status)}
@@ -2372,6 +2461,15 @@ export default function HotelHRISPage() {
                       ? "Tidak Berhak (Level " + userLevelStr + ")"
                       : "Rasio 1 Hari = " + userDPMultiplier + " DP"}
                   </option>
+                  <option value="Cuti Sakit">
+                    Cuti Sakit (Wajib Upload Surat Dokter)
+                  </option>
+                  <option value="Extra Off" disabled={!canUseExtraOff}>
+                    Extra Off (Berlaku 1 Bulan) —{" "}
+                    {canUseExtraOff
+                      ? "Khusus Tim Operasional"
+                      : "Tidak Berlaku untuk " + user.Departemen}
+                  </option>
                 </select>
               </div>
 
@@ -2433,6 +2531,39 @@ export default function HotelHRISPage() {
                   />
                 </div>
               </div>
+
+              {isJenisSakit && (
+                <div className="bg-rose-50/70 border border-rose-200 rounded-2xl p-4 space-y-2">
+                  <label className="block text-xs font-bold text-rose-800 uppercase">
+                    Upload Surat Keterangan Sakit dari Dokter *
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    required
+                    onChange={handleSuratSakitUpload}
+                    className="w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-rose-600 file:text-white hover:file:bg-rose-700"
+                  />
+                  {formCuti.suratSakitName && (
+                    <p className="text-[11px] font-semibold text-emerald-700">
+                      File terpilih: {formCuti.suratSakitName}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {isJenisExtraOff && (
+                <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 text-xs text-blue-900 space-y-1">
+                  <p className="font-bold">
+                    Ketentuan Extra Off (Masa Aktif 1 Bulan)
+                  </p>
+                  <p className="text-[11px] text-blue-800">
+                    Khusus tim operasional (Front Office, F&amp;B Service, F&amp;B
+                    Product, Engineering, dan Housekeeping). Tidak memotong
+                    saldo Cuti Tahunan maupun DP.
+                  </p>
+                </div>
+              )}
 
               {/* RINGKASAN KALKULASI SALDO CUTI / DP SECARA REAL-TIME */}
               <div
