@@ -1095,8 +1095,23 @@ export default function HotelHRISPage() {
   // =========================================================================
   // FILTER DATA & PERHITUNGAN SALDO REAL-TIME
   // =========================================================================
+
+  const myDPOnlyBatches = myPersonalDP.filter(
+    (d) => !String(d.ID_DP || "").startsWith("EO-")
+  );
+  const myEOOnlyBatches = myPersonalDP.filter((d) =>
+    String(d.ID_DP || "").startsWith("EO-")
+  );
+
   const saldoCutiSaya = Number(user.Sisa_Cuti_Tahunan || 0);
-  const saldoDPSaya = Number(user.Sisa_DP || 0);
+  const saldoDPSaya =
+    myDPOnlyBatches.length > 0
+      ? myDPOnlyBatches.reduce((sum, d) => sum + Number(d.Sisa_Aktif || 0), 0)
+      : Number(user.Sisa_DP || 0);
+  const saldoEOSaya = myEOOnlyBatches.reduce(
+    (sum, d) => sum + Number(d.Sisa_Aktif || 0),
+    0
+  );
   const userLevelStr = String(user.Level_Jabatan || "7");
   const userDPMultiplier = getDPMultiplier(userLevelStr);
 
@@ -1106,22 +1121,28 @@ export default function HotelHRISPage() {
     formCuti.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
   const isJenisSakit = formCuti.Jenis_Cuti === "Cuti Sakit";
   const isJenisExtraOff = formCuti.Jenis_Cuti === "Extra Off";
+  const isJenisPakaiEO = formCuti.Jenis_Cuti === "Pemakaian Extra Off (EO)";
   const canUseExtraOff = isOperationalDept(user.Departemen);
 
   const dpDidapatEstimasi = Number(formCuti.Jumlah_Hari || 0) * userDPMultiplier;
 
   const saldoTersediaSaatIni = isJenisCutiTahunan
     ? saldoCutiSaya
+    : isJenisExtraOff || isJenisPakaiEO
+    ? saldoEOSaya
     : saldoDPSaya;
 
   const estimasiSisaJikaDisetujui = isJenisKlaimDP
     ? saldoTersediaSaatIni + dpDidapatEstimasi
-    : isJenisSakit || isJenisExtraOff
+    : isJenisExtraOff
+    ? saldoTersediaSaatIni + Number(formCuti.Jumlah_Hari || 0)
+    : isJenisSakit
     ? saldoTersediaSaatIni
     : saldoTersediaSaatIni - Number(formCuti.Jumlah_Hari || 0);
 
   const isSaldoKurang =
-    (isJenisCutiTahunan || isJenisDP) && estimasiSisaJikaDisetujui < 0;
+    (isJenisCutiTahunan || isJenisDP || isJenisPakaiEO) &&
+    estimasiSisaJikaDisetujui < 0;
 
   const periodePengajuanLabel = formatMonthYearID(formCuti.Tanggal_Mulai);
 
@@ -1335,7 +1356,7 @@ export default function HotelHRISPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-            <div className="md:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center gap-5">
+            <div className="md:col-span-5 bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center gap-4">
               {user.Link_Foto ? (
                 <img
                   src={getDirectDriveImageUrl(user.Link_Foto)}
@@ -1368,9 +1389,9 @@ export default function HotelHRISPage() {
               </div>
             </div>
 
-            <div className="md:col-span-3 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-center">
+            <div className="md:col-span-2 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-center">
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">
-                Sisa Cuti Tahunan
+                Sisa Cuti
               </p>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="text-2xl font-black text-emerald-600">
@@ -1385,20 +1406,37 @@ export default function HotelHRISPage() {
               </p>
             </div>
 
-            <div className="md:col-span-3 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-center">
+            <div className="md:col-span-2 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-center">
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">
-                Sisa Saldo DP
+                Saldo DP
               </p>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="text-2xl font-black text-[#00215B]">
                   {saldoDPSaya.toFixed(2)}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
+                  Hr
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400 mt-1 leading-snug">
+                Aktif 2 bln
+              </p>
+            </div>
+
+            <div className="md:col-span-3 bg-white p-4 rounded-2xl shadow-sm border border-blue-200/80 flex flex-col justify-center">
+              <p className="text-[11px] font-bold text-blue-600 uppercase tracking-wide">
+                Saldo Extra Off (EO)
+              </p>
+              <div className="flex items-baseline gap-1.5 mt-1">
+                <span className="text-2xl font-black text-blue-700">
+                  {saldoEOSaya.toFixed(2)}
+                </span>
+                <span className="text-xs font-semibold text-slate-500">
                   Hari
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-                Berlaku 2 bln sejak tgl masuk libur
+              <p className="text-[10px] text-slate-400 mt-1 leading-snug">
+                Aktif 1 bln (Tim Operasional)
               </p>
             </div>
           </div>
@@ -1529,7 +1567,7 @@ export default function HotelHRISPage() {
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <History className="w-4 h-4" /> Rincian Saldo DP & Mutasi
+              <History className="w-4 h-4" /> Rincian Saldo DP, EO & Mutasi
             </button>
           </div>
         )}
@@ -2465,10 +2503,17 @@ export default function HotelHRISPage() {
                     Cuti Sakit (Wajib Upload Surat Dokter)
                   </option>
                   <option value="Extra Off" disabled={!canUseExtraOff}>
-                    Extra Off (Berlaku 1 Bulan) —{" "}
+                    Klaim Extra Off (EO) —{" "}
                     {canUseExtraOff
-                      ? "Khusus Tim Operasional"
+                      ? "Berlaku 1 Bulan (Tim Operasional)"
                       : "Tidak Berlaku untuk " + user.Departemen}
+                  </option>
+                  <option
+                    value="Pemakaian Extra Off (EO)"
+                    disabled={!canUseExtraOff || saldoEOSaya <= 0}
+                  >
+                    Pemakaian Extra Off / EO (Sisa: {saldoEOSaya.toFixed(2)}{" "}
+                    Hari)
                   </option>
                 </select>
               </div>
@@ -2741,6 +2786,7 @@ export default function HotelHRISPage() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                      <th className="py-3 px-4">Jenis Saldo</th>
                       <th className="py-3 px-4">Tanggal Dapat</th>
                       <th className="py-3 px-4">Batas Berlaku (Expired)</th>
                       <th className="py-3 px-4 text-center">Sisa Aktif</th>
@@ -2757,8 +2803,15 @@ export default function HotelHRISPage() {
                         </td>
                       </tr>
                     ) : (
-                      myPersonalDP.map((d) => (
+                      myPersonalDP.map((d) => {
+                        const isEO = String(d.ID_DP || "").startsWith("EO-");
+                        return (
                         <tr key={d.ID_DP}>
+                          <td className="py-3 px-4">
+                            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${isEO ? "bg-blue-100 text-blue-700" : "bg-[#00215B]/10 text-[#00215B]"}`}>
+                              {isEO ? "Extra Off (EO)" : "DP"}
+                            </span>
+                          </td>
                           <td className="py-3 px-4">
                             {formatDateID(d.Tanggal_Dapat)}
                           </td>
@@ -2769,7 +2822,8 @@ export default function HotelHRISPage() {
                             {d.Sisa_Aktif} Hari
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
