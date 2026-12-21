@@ -1286,8 +1286,9 @@ export default function HotelHRISPage() {
                     {getRoleBadgeLabel(user.Role)}
                   </span>
                   <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#8C6A2B] border border-[#D4AF37]/40">
-                    Level {userLevelStr} • {getDPLevelDesc(userLevelStr)}
+                      Level {userLevelStr}
                   </span>
+
                 </div>
                 <h2 className="font-bold text-xl text-slate-900 mt-1 truncate">
                   {user.Nama_Lengkap}
