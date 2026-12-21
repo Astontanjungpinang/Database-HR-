@@ -28,6 +28,7 @@ import {
   Mail,
   Eye,
   EyeOff,
+  KeyRound,
 } from "lucide-react";
 
 const DEPARTEMEN_HOTEL = [
@@ -305,6 +306,17 @@ export default function HotelHRISPage() {
   const [fotoPreview, setFotoPreview] = useState<string>("");
   const [showPinModal, setShowPinModal] = useState(false);
 
+  // State Modal Ganti PIN Mandiri (Staff / HOD / GM / HR Admin / HR Manager)
+  const [showChangePinModal, setShowChangePinModal] = useState(false);
+  const [showOldPin, setShowOldPin] = useState(false);
+  const [showNewPin, setShowNewPin] = useState(false);
+  const [showConfirmPin, setShowConfirmPin] = useState(false);
+  const [changePinForm, setChangePinForm] = useState({
+    old_pin: "",
+    new_pin: "",
+    confirm_pin: "",
+  });
+
   const [formKaryawan, setFormKaryawan] = useState({
     ID_Karyawan: "",
     NIK_KTP: "",
@@ -453,6 +465,65 @@ export default function HotelHRISPage() {
           ? err.message
           : "Koneksi ke server HRIS gagal.";
       setErrorMsg(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await callGAS({ action: "logout" });
+    } catch {
+      // tetap lanjut bersihkan sesi UI lokal
+    } finally {
+      setUser(null);
+      setLoginPin("");
+    }
+  };
+
+  const handleChangePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || loading) return;
+
+    const oldPin = changePinForm.old_pin.trim();
+    const newPin = changePinForm.new_pin.trim();
+    const confirmPin = changePinForm.confirm_pin.trim();
+
+    if (!/^\d{6}$/.test(newPin)) {
+      alert("PIN Baru harus terdiri dari tepat 6 digit angka.");
+      return;
+    }
+
+    if (newPin !== confirmPin) {
+      alert("Konfirmasi PIN Baru tidak cocok dengan PIN Baru.");
+      return;
+    }
+
+    if (oldPin === newPin) {
+      alert("PIN Baru tidak boleh sama dengan PIN Lama.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const json = await callGAS({
+        action: "changePin",
+        id_karyawan: String(user.ID_Karyawan).trim(),
+        requester_id: String(user.ID_Karyawan).trim(),
+        old_pin: oldPin,
+        new_pin: newPin,
+      });
+
+      alert(json.message || "Proses ganti PIN selesai.");
+      if (json.success) {
+        setShowChangePinModal(false);
+        setChangePinForm({ old_pin: "", new_pin: "", confirm_pin: "" });
+        setShowOldPin(false);
+        setShowNewPin(false);
+        setShowConfirmPin(false);
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal mengganti PIN.");
     } finally {
       setLoading(false);
     }
@@ -1058,6 +1129,21 @@ export default function HotelHRISPage() {
             )}
 
             <button
+              onClick={() => {
+                setChangePinForm({ old_pin: "", new_pin: "", confirm_pin: "" });
+                setShowOldPin(false);
+                setShowNewPin(false);
+                setShowConfirmPin(false);
+                setShowChangePinModal(true);
+              }}
+              className="flex items-center gap-1.5 bg-[#001740] hover:bg-white/10 text-slate-100 border border-white/15 px-3 py-2 rounded-xl text-xs font-bold transition"
+              title="Ganti PIN Login"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span className="hidden sm:inline">Ganti PIN</span>
+            </button>
+
+            <button
               disabled={loading}
               onClick={() => fetchDashboard(user.ID_Karyawan, user.Role)}
               className="p-2 rounded-xl bg-[#001740] hover:bg-white/10 text-slate-200 transition"
@@ -1068,7 +1154,7 @@ export default function HotelHRISPage() {
               />
             </button>
             <button
-              onClick={() => setUser(null)}
+              onClick={handleLogout}
               className="flex items-center gap-1.5 bg-[#001740] hover:bg-rose-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition"
             >
               <LogOut className="w-4 h-4" /> Keluar
@@ -1193,7 +1279,7 @@ export default function HotelHRISPage() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-                Berlaku 3 bln sejak tgl masuk libur
+                Berlaku 2 bln sejak tgl masuk libur
               </p>
             </div>
           </div>
@@ -1257,7 +1343,7 @@ export default function HotelHRISPage() {
                   : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <Sparkles className="w-4 h-4" /> Monitoring Expired DP (3 Bln)
+              <Sparkles className="w-4 h-4" /> Monitoring Expired DP (2 Bln)
             </button>
 
             <button
@@ -1955,16 +2041,16 @@ export default function HotelHRISPage() {
         )}
 
         {/* ================================================================= */}
-        {/* KONTEN TAB HR 3: MONITORING EXPIRED DP (3 BULAN)                  */}
+        {/* KONTEN TAB HR 3: MONITORING EXPIRED DP (2 BULAN)                  */}
         {/* ================================================================= */}
         {isHRAdminView && activeTab === "dp_monitor" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="p-5 border-b border-slate-200">
               <h2 className="font-bold text-slate-900">
-                Monitoring Masa Berlaku Saldo DP (FIFO 3 Bulan)
+                Monitoring Masa Berlaku Saldo DP (FIFO 2 Bulan)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Saldo DP otomatis hangus setelah melewati tanggal kedaluwarsa (3
+                Saldo DP otomatis hangus setelah melewati tanggal kedaluwarsa (2
                 bulan dari tanggal masuk libur).
               </p>
             </div>
@@ -2448,7 +2534,7 @@ export default function HotelHRISPage() {
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
               <div className="p-5 border-b border-slate-200">
                 <h2 className="font-bold text-slate-900">
-                  Saldo DP Aktif Anda (Masa Berlaku 3 Bulan)
+                  Saldo DP Aktif Anda (Masa Berlaku 2 Bulan)
                 </h2>
               </div>
               <div className="overflow-x-auto">
@@ -3228,7 +3314,7 @@ export default function HotelHRISPage() {
               {adjustForm.Jenis_Saldo === "DP" && adjustForm.Jumlah > 0 && (
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Tanggal Masuk Hari Libur (Dasar Masa Berlaku 3 Bulan)
+                    Tanggal Masuk Hari Libur (Dasar Masa Berlaku 2 Bulan)
                   </label>
                   <input
                     type="date"
@@ -3278,6 +3364,148 @@ export default function HotelHRISPage() {
                   className="px-5 py-2 rounded-xl bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white text-xs font-bold"
                 >
                   {loading ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL GANTI PIN MANDIRI (SEMUA ROLE)                                */}
+      {/* =================================================================== */}
+      {showChangePinModal && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-xl bg-[#00215B]/10 flex items-center justify-center text-[#00215B]">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-lg text-slate-900">
+                  Ganti PIN Akses
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {user.Nama_Lengkap} ({user.ID_Karyawan})
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleChangePin} className="mt-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  PIN Lama *
+                </label>
+                <div className="relative">
+                  <input
+                    type={showOldPin ? "text" : "password"}
+                    required
+                    placeholder="Masukkan PIN saat ini"
+                    value={changePinForm.old_pin}
+                    onChange={(e) =>
+                      setChangePinForm({
+                        ...changePinForm,
+                        old_pin: e.target.value,
+                      })
+                    }
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowOldPin((prev) => !prev)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  >
+                    {showOldPin ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  PIN Baru (6 Digit Angka) *
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPin ? "text" : "password"}
+                    required
+                    maxLength={6}
+                    inputMode="numeric"
+                    placeholder="••••••"
+                    value={changePinForm.new_pin}
+                    onChange={(e) =>
+                      setChangePinForm({
+                        ...changePinForm,
+                        new_pin: e.target.value.replace(/\D/g, ""),
+                      })
+                    }
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPin((prev) => !prev)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  >
+                    {showNewPin ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  Konfirmasi PIN Baru *
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPin ? "text" : "password"}
+                    required
+                    maxLength={6}
+                    inputMode="numeric"
+                    placeholder="Ulangi 6 digit PIN baru"
+                    value={changePinForm.confirm_pin}
+                    onChange={(e) =>
+                      setChangePinForm({
+                        ...changePinForm,
+                        confirm_pin: e.target.value.replace(/\D/g, ""),
+                      })
+                    }
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPin((prev) => !prev)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  >
+                    {showConfirmPin ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowChangePinModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-5 py-2 rounded-xl bg-[#00215B] hover:bg-[#001740] disabled:bg-slate-400 text-white text-xs font-bold"
+                >
+                  {loading ? "Menyimpan..." : "Simpan PIN Baru"}
                 </button>
               </div>
             </form>
