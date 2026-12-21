@@ -54,6 +54,30 @@ const STATUS_KERJA_OPTIONS = [
   "Trainee / Magang",
 ];
 
+const LEVEL_OPTIONS = [
+  { value: "7", label: "Level 7 — Rank & File / Staff (1 Hari = 2 DP)" },
+  { value: "6", label: "Level 6 — Senior Staff / Technician (1 Hari = 2 DP)" },
+  { value: "5", label: "Level 5 — Team Leader / Captain (1 Hari = 1 DP)" },
+  { value: "4", label: "Level 4 — Supervisor / Duty Officer (1 Hari = 1 DP)" },
+  { value: "3", label: "Level 3 — Asst. Manager / Jr. HOD (1 Hari = 1 DP)" },
+  { value: "2", label: "Level 2 — HOD / Department Head (Tidak Berhak DP)" },
+  { value: "1", label: "Level 1 — GM / Executive (Tidak Berhak DP)" },
+];
+
+function getDPMultiplier(level?: string | number): number {
+  const num = Number(String(level || "7").replace(/\D/g, "")) || 7;
+  if (num === 6 || num === 7) return 2;
+  if (num >= 3 && num <= 5) return 1;
+  return 0;
+}
+
+function getDPLevelDesc(level?: string | number): string {
+  const mult = getDPMultiplier(level);
+  if (mult === 2) return "1 Hari Libur = 2 DP";
+  if (mult === 1) return "1 Hari Libur = 1 DP";
+  return "Tidak Berhak DP";
+}
+
 interface Karyawan {
   ID_Karyawan: string;
   NIK_KTP: string;
@@ -67,6 +91,7 @@ interface Karyawan {
   No_HP_Darurat: string;
   Ukuran_Seragam: string;
   Sertifikat_Khusus: string;
+  Level_Jabatan?: string;
   PIN_Login: string;
   Role: string;
   Sisa_Cuti_Tahunan: number;
@@ -330,6 +355,7 @@ export default function HotelHRISPage() {
     No_HP_Darurat: "",
     Ukuran_Seragam: "L",
     Sertifikat_Khusus: "",
+    Level_Jabatan: "7",
     PIN_Login: "",
     Role: "STAFF",
     Sisa_Cuti_Tahunan: 0,
@@ -634,6 +660,8 @@ export default function HotelHRISPage() {
       "Departemen",
       "Jabatan",
       "Status Kerja",
+      "Level / Grade",
+      "Skema DP",
       "Tanggal Join",
       "Masa Kerja",
       "Tanggal Akhir Kontrak",
@@ -679,6 +707,8 @@ export default function HotelHRISPage() {
           <td ${textStyle}>${escapeHTML(k.Departemen)}</td>
           <td ${textStyle}>${escapeHTML(k.Jabatan)}</td>
           <td ${textStyle}>${escapeHTML(k.Status_Karyawan)}</td>
+          <td ${numStyle}>Level ${escapeHTML(k.Level_Jabatan || "7")}</td>
+          <td ${textStyle}>${escapeHTML(getDPLevelDesc(k.Level_Jabatan))}</td>
           <td ${textStyle}>${escapeHTML(k.Tanggal_Join || "-")}</td>
           <td ${textStyle}>${escapeHTML(
           getMasaKerjaDetail(k.Tanggal_Join)
@@ -829,6 +859,19 @@ export default function HotelHRISPage() {
       Number(user.Sisa_DP || 0) <= 0
     ) {
       alert("Saldo DP Anda 0 hari sehingga tidak dapat mengajukan cuti DP.");
+      return;
+    }
+
+    const userDPMult = getDPMultiplier(user.Level_Jabatan);
+    if (
+      formCuti.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)" &&
+      userDPMult === 0
+    ) {
+      alert(
+        "Level " +
+          (user.Level_Jabatan || "2") +
+          " (HOD/Executive) tidak berhak mendapatkan hak Klaim Saldo DP."
+      );
       return;
     }
 
@@ -994,18 +1037,22 @@ export default function HotelHRISPage() {
   // =========================================================================
   const saldoCutiSaya = Number(user.Sisa_Cuti_Tahunan || 0);
   const saldoDPSaya = Number(user.Sisa_DP || 0);
+  const userLevelStr = String(user.Level_Jabatan || "7");
+  const userDPMultiplier = getDPMultiplier(userLevelStr);
 
   const isJenisDP = formCuti.Jenis_Cuti === "Day Off Payment (DP)";
   const isJenisCutiTahunan = formCuti.Jenis_Cuti === "Cuti Tahunan";
   const isJenisKlaimDP =
     formCuti.Jenis_Cuti === "Klaim Saldo DP (Masuk Hari Libur)";
 
+  const dpDidapatEstimasi = Number(formCuti.Jumlah_Hari || 0) * userDPMultiplier;
+
   const saldoTersediaSaatIni = isJenisCutiTahunan
     ? saldoCutiSaya
     : saldoDPSaya;
 
   const estimasiSisaJikaDisetujui = isJenisKlaimDP
-    ? saldoTersediaSaatIni + Number(formCuti.Jumlah_Hari || 0)
+    ? saldoTersediaSaatIni + dpDidapatEstimasi
     : saldoTersediaSaatIni - Number(formCuti.Jumlah_Hari || 0);
 
   const isSaldoKurang =
@@ -1234,9 +1281,14 @@ export default function HotelHRISPage() {
                 </div>
               )}
               <div className="min-w-0">
-                <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-[#00215B]/10 text-[#00215B]">
-                  {getRoleBadgeLabel(user.Role)}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-[#00215B]/10 text-[#00215B]">
+                    {getRoleBadgeLabel(user.Role)}
+                  </span>
+                  <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#8C6A2B] border border-[#D4AF37]/40">
+                    Level {userLevelStr} • {getDPLevelDesc(userLevelStr)}
+                  </span>
+                </div>
                 <h2 className="font-bold text-xl text-slate-900 mt-1 truncate">
                   {user.Nama_Lengkap}
                 </h2>
@@ -1481,6 +1533,7 @@ export default function HotelHRISPage() {
                       No_HP_Darurat: "",
                       Ukuran_Seragam: "L",
                       Sertifikat_Khusus: "",
+                      Level_Jabatan: "7",
                       PIN_Login: "123456",
                       Role: "STAFF",
                       Sisa_Cuti_Tahunan: 0,
@@ -1569,6 +1622,9 @@ export default function HotelHRISPage() {
                                   }`}
                                 >
                                   {getRoleBadgeLabel(emp.Role)}
+                                </span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-[#FBF6EC] text-[#8C6A2B] border border-[#E6D3A7]">
+                                  Lvl {emp.Level_Jabatan || "7"}
                                 </span>
                                 {isResign && (
                                   <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-600 text-white">
@@ -1709,6 +1765,7 @@ export default function HotelHRISPage() {
                                   Ukuran_Seragam: emp.Ukuran_Seragam || "L",
                                   Sertifikat_Khusus:
                                     emp.Sertifikat_Khusus || "",
+                                  Level_Jabatan: String(emp.Level_Jabatan || "7"),
                                   PIN_Login: "", // Kosong karena di DB ter-hash SHA-256
                                   Role:
                                     emp.Role === "HR"
@@ -2305,8 +2362,14 @@ export default function HotelHRISPage() {
                   >
                     Day Off Payment / DP (Sisa: {saldoDPSaya.toFixed(2)} Hari)
                   </option>
-                  <option value="Klaim Saldo DP (Masuk Hari Libur)">
-                    Pengajuan Saldo DP (Masuk Kerja di Hari Libur / PH)
+                  <option
+                    value="Klaim Saldo DP (Masuk Hari Libur)"
+                    disabled={userDPMultiplier === 0}
+                  >
+                    Pengajuan Saldo DP (Masuk Libur / PH) —{" "}
+                    {userDPMultiplier === 0
+                      ? "Tidak Berhak (Level " + userLevelStr + ")"
+                      : "Rasio 1 Hari = " + userDPMultiplier + " DP"}
                   </option>
                 </select>
               </div>
@@ -2380,10 +2443,15 @@ export default function HotelHRISPage() {
               >
                 <div className="grid grid-cols-12 items-center">
                   <span className="col-span-7 text-slate-600 font-medium">
-                    Total Pengajuan Cuti / DP
+                    {isJenisKlaimDP
+                      ? `Total Masuk Libur (${formCuti.Jumlah_Hari} Hr × ${userDPMultiplier} DP)`
+                      : "Total Pengajuan Cuti / DP"}
                   </span>
                   <span className="col-span-5 font-bold text-slate-900">
-                    : {Number(formCuti.Jumlah_Hari || 0)} Hari
+                    :{" "}
+                    {isJenisKlaimDP
+                      ? `+${dpDidapatEstimasi} DP`
+                      : `${Number(formCuti.Jumlah_Hari || 0)} Hari`}
                   </span>
                 </div>
 
@@ -3209,7 +3277,28 @@ export default function HotelHRISPage() {
                     </button>
                   </div>
                 </div>
-                <div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Level / Grade Jabatan (Menentukan Hak DP)
+                  </label>
+                  <select
+                    value={formKaryawan.Level_Jabatan}
+                    onChange={(e) =>
+                      setFormKaryawan({
+                        ...formKaryawan,
+                        Level_Jabatan: e.target.value,
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"
+                  >
+                    {LEVEL_OPTIONS.map((lv) => (
+                      <option key={lv.value} value={lv.value}>
+                        {lv.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Hak Akses & Hierarki
                   </label>
