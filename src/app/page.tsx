@@ -1095,6 +1095,9 @@ export default function HotelHRISPage() {
   // =========================================================================
   // FILTER DATA & PERHITUNGAN SALDO REAL-TIME
   // =========================================================================
+  const myPersonalDP = dpDetails.filter(
+    (d) => String(d.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
+  );
 
   const myDPOnlyBatches = myPersonalDP.filter(
     (d) => !String(d.ID_DP || "").startsWith("EO-")
@@ -1199,9 +1202,7 @@ export default function HotelHRISPage() {
   const myPersonalLogs = logList.filter(
     (l) => String(l.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
   );
-  const myPersonalDP = dpDetails.filter(
-    (d) => String(d.ID_Karyawan).trim() === String(user.ID_Karyawan).trim()
-  );
+
 
   const statusNextApprover = isHRAdmin
     ? "HR Manager (Final Approval)"
